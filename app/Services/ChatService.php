@@ -48,8 +48,21 @@ class ChatService
             ->whereIn('role', ['user', 'assistant'])
             ->where('status', 'done')
             ->reorder()->latest('id')->take($limit)->get()->reverse()
-            ->map(fn (Message $m) => ['role' => $m->role, 'content' => $m->content])
+            ->map(fn (Message $m) => ['role' => $m->role, 'content' => $this->contentWithImages($m)])
             ->values()->all();
+    }
+
+    /** Images attached to a user message go to the model as image blocks (vision models only). */
+    protected function contentWithImages(Message $m): string|array
+    {
+        $images = collect($m->attachments ?? [])->where('type', 'image')
+            ->map(function ($a) {
+                $disk = \Illuminate\Support\Facades\Storage::disk(config('easywebui.files_disk'));
+
+                return $disk->exists($a['path']) ? ['mime' => $a['mime'], 'data' => base64_encode($disk->get($a['path']))] : null;
+            })->filter()->values()->all();
+
+        return $images ? \EasyAI\LaravelAI\Support\MessageFormatter::withImages($m->content, $images) : $m->content;
     }
 
     public function reply(Conversation $conversation, User $user, callable $emit): ?Message
@@ -81,9 +94,16 @@ class ChatService
             return null;
         }
 
+        if (! $fallback && ! $user->canUseModel($provider->id, $model)) {
+            $emit(['type' => 'error', 'message' => "You don't have access to the model {$model}. Pick another model or ask an admin."]);
+
+            return null;
+        }
+
         $assistant = $conversation->assistant;
         $messages = $this->history($conversation);
-        $question = collect($messages)->last(fn ($m) => $m['role'] === 'user')['content'] ?? '';
+        $lastUser = collect($messages)->last(fn ($m) => $m['role'] === 'user')['content'] ?? '';
+        $question = is_array($lastUser) ? collect($lastUser)->where('type', 'text')->pluck('text')->implode(' ') : $lastUser;
 
         $system = trim(($assistant?->instructions ?? '') . "\n\nToday is " . now()->toFormattedDateString() . '. Reply in the language the user writes in.');
         $citations = [];

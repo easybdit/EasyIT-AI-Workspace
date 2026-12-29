@@ -36,6 +36,43 @@ class User extends Authenticatable
         return $this->belongsToMany(Team::class)->withPivot('role')->withTimestamps();
     }
 
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(Group::class);
+    }
+
+    /** Group ids in the current team. */
+    public function groupIds(): array
+    {
+        return Group::where('team_id', $this->current_team_id)
+            ->whereHas('users', fn ($q) => $q->where('users.id', $this->id))->pluck('id')->all();
+    }
+
+    /**
+     * The "providerId:model" keys this user may use, or null for every model.
+     * Groups win over roles: if any of the user's groups lists models, the
+     * user gets the union of those lists.
+     */
+    public function allowedModels(): ?array
+    {
+        $fromGroups = Group::where('team_id', $this->current_team_id)
+            ->whereHas('users', fn ($q) => $q->where('users.id', $this->id))
+            ->get()->pluck('models')->filter()->flatten()->unique()->values()->all();
+        if ($fromGroups) {
+            return $fromGroups;
+        }
+        $byRole = $this->currentTeam?->setting('models_by_role.' . $this->roleIn());
+
+        return is_array($byRole) && $byRole ? $byRole : null;
+    }
+
+    public function canUseModel(int $providerId, ?string $model): bool
+    {
+        $allowed = $this->allowedModels();
+
+        return $allowed === null || in_array("{$providerId}:{$model}", $allowed, true);
+    }
+
     public function currentTeam(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'current_team_id');

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Assistant;
 use App\Models\Conversation;
 use App\Models\KnowledgeBase;
+use App\Models\Message;
 use App\Models\Provider;
 use App\Models\ToolApproval;
 use App\Services\ChatService;
@@ -18,6 +19,9 @@ class ChatController extends Controller
     public function index(Request $request, ?Conversation $conversation = null)
     {
         $user = $request->user();
+        if (! $conversation && $user->isTeamAdmin() && ! Provider::exists()) {
+            return redirect()->route('admin.setup');
+        }
         if ($conversation) {
             abort_unless($conversation->user_id === $user->id, 404);
             $conversation->load(['messages', 'assistant:id,name']);
@@ -40,11 +44,14 @@ class ChatController extends Controller
                 'assistant' => $conversation->assistant,
                 'knowledge_base_ids' => $conversation->knowledge_base_ids ?? [],
                 'share_url' => $conversation->share_token ? route('share.show', $conversation->share_token) : null,
-                'messages' => $conversation->messages->map->only(['id', 'role', 'content', 'model', 'status', 'citations', 'tool_calls', 'created_at']),
+                'messages' => $conversation->messages->map(fn ($m) => $m->only(['id', 'role', 'content', 'model', 'status', 'citations', 'tool_calls', 'feedback', 'created_at']) + [
+                    'images' => collect($m->attachments ?? [])->keys()->map(fn ($i) => route('chat.image', [$m->id, $i]))->all(),
+                ]),
                 'pending_approvals' => ToolApproval::where('conversation_id', $conversation->id)->where('status', 'pending')->get(['id', 'tool', 'arguments']),
             ] : null,
             'providers' => $this->providersForUser($request),
-            'assistants' => Assistant::where(fn ($q) => $q->where('visibility', 'team')->orWhere('user_id', $user->id))->orderBy('name')->get(['id', 'name', 'description']),
+            'assistants' => Assistant::visibleTo($user)->orderBy('name')->get(['id', 'name', 'description']),
+            'prompts' => \App\Models\Prompt::where(fn ($q) => $q->where('visibility', 'team')->orWhere('user_id', $user->id))->orderBy('command')->get(['id', 'command', 'title', 'content']),
             'knowledgeBases' => KnowledgeBase::orderBy('name')->get(['id', 'name']),
             'search' => $search,
         ]);
@@ -52,8 +59,7 @@ class ChatController extends Controller
 
     protected function providersForUser(Request $request): array
     {
-        $team = $request->user()->currentTeam;
-        $allowed = $team->setting('models_by_role.' . $request->user()->roleIn());
+        $allowed = $request->user()->allowedModels();
 
         return Provider::where('enabled', true)->orderBy('name')->get()
             ->map(function (Provider $p) use ($allowed) {
@@ -75,7 +81,7 @@ class ChatController extends Controller
             'provider_id' => ['nullable', 'integer'],
             'model' => ['nullable', 'string', 'max:200'],
         ]);
-        $assistant = isset($data['assistant_id']) ? Assistant::findOrFail($data['assistant_id']) : null;
+        $assistant = isset($data['assistant_id']) ? Assistant::visibleTo($request->user())->findOrFail($data['assistant_id']) : null;
         $provider = isset($data['provider_id']) ? Provider::findOrFail($data['provider_id']) : null;
 
         $conversation = Conversation::create([
@@ -129,14 +135,25 @@ class ChatController extends Controller
             'content' => ['nullable', 'string', 'max:100000'],
             'continue' => ['sometimes', 'boolean'],
             'regenerate' => ['sometimes', 'boolean'],
+            'images' => ['sometimes', 'array', 'max:4'],
+            'images.*' => ['image', 'mimes:png,jpg,jpeg,webp,gif', 'max:5120'],
         ]);
 
         if (! empty($data['regenerate'])) {
             $conversation->messages()->where('role', 'assistant')->latest('id')->first()?->delete();
         } elseif (empty($data['continue'])) {
-            abort_if(trim((string) ($data['content'] ?? '')) === '', 422, 'Message is empty.');
+            abort_if(trim((string) ($data['content'] ?? '')) === '' && ! $request->hasFile('images'), 422, 'Message is empty.');
             $isFirst = ! $conversation->messages()->exists();
-            $conversation->messages()->create(['role' => 'user', 'content' => $data['content']]);
+            $attachments = [];
+            foreach ($request->file('images', []) as $image) {
+                $attachments[] = [
+                    'type' => 'image',
+                    'name' => mb_substr($image->getClientOriginalName(), 0, 200),
+                    'mime' => $image->getMimeType(),
+                    'path' => $image->store("chat-images/{$conversation->team_id}/{$conversation->id}", config('easywebui.files_disk')),
+                ];
+            }
+            $conversation->messages()->create(['role' => 'user', 'content' => $data['content'], 'attachments' => $attachments ?: null]);
             if ($isFirst) {
                 $chat->suggestTitle($conversation, $data['content']);
             }
@@ -174,6 +191,23 @@ class ChatController extends Controller
         }
 
         return response()->json(['ok' => true, 'status' => $approval->status]);
+    }
+
+    public function feedback(Request $request, Message $message)
+    {
+        abort_unless($message->role === 'assistant' && $message->conversation()->where('user_id', $request->user()->id)->exists(), 404);
+        $data = $request->validate(['feedback' => ['nullable', 'in:-1,1'], 'note' => ['nullable', 'string', 'max:500']]);
+        $message->update(['feedback' => $data['feedback'] ?? null, 'feedback_note' => $data['note'] ?? null]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function image(Request $request, Message $message, int $index)
+    {
+        abort_unless($message->conversation()->where('user_id', $request->user()->id)->exists(), 404);
+        $a = $message->attachments[$index] ?? abort(404);
+
+        return \Illuminate\Support\Facades\Storage::disk(config('easywebui.files_disk'))->response($a['path'], $a['name']);
     }
 
     public function share(Request $request, Conversation $conversation)

@@ -51,11 +51,12 @@ class LimitsAndIsolationTest extends TestCase
         $this->actingAs($a);
         $conv = Conversation::create(['user_id' => $a->id, 'title' => 'A only']);
 
+        $pb = $this->provider($b, ['name' => 'B only']);
         $this->actingAs($b);
         $this->get("/chat/{$conv->id}")->assertNotFound();
         $this->patchJson("/chat/{$conv->id}", ['title' => 'hacked'])->assertNotFound();
         $this->post("/chat/{$conv->id}/send", ['content' => 'x'])->assertNotFound();
-        $this->assertSame(0, Provider::count());
+        $this->assertSame([$pb->id], Provider::pluck('id')->all());
         $this->put("/admin/providers/{$pa->id}", ['name' => 'x', 'driver' => 'ollama'])->assertNotFound();
         $this->postJson('/chat', ['provider_id' => $pa->id])->assertNotFound();
         $this->get('/chat')->assertInertia(fn ($p) => $p->where('conversations', []));

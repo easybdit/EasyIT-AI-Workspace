@@ -18,9 +18,10 @@ class AssistantController extends Controller
         $user = $request->user();
 
         return Inertia::render('Assistants/Index', [
-            'assistants' => Assistant::with('provider:id,name')
-                ->where(fn ($q) => $q->where('visibility', 'team')->orWhere('user_id', $user->id))
-                ->orderBy('name')->get(),
+            'assistants' => Assistant::with('provider:id,name')->visibleTo($user)->orderBy('name')->get()
+                ->map(fn ($a) => $a->toArray() + ['widget_script' => $a->widget_token ? route('widget.script', $a->widget_token) : null]),
+            'groups' => \App\Models\Group::orderBy('name')->get(['id', 'name']),
+            'isAdmin' => $user->isTeamAdmin(),
             'providers' => Provider::where('enabled', true)->get()->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'models' => $p->modelList()]),
             'knowledgeBases' => KnowledgeBase::orderBy('name')->get(['id', 'name']),
             'tools' => array_merge(
@@ -75,7 +76,10 @@ class AssistantController extends Controller
             'tools' => ['array'],
             'tools.*' => ['string', 'max:50'],
             'visibility' => ['required', Rule::in(['team', 'private'])],
+            'group_ids' => ['array'],
+            'group_ids.*' => ['integer'],
         ]);
+        $data['group_ids'] = \App\Models\Group::whereIn('id', $data['group_ids'] ?? [])->pluck('id')->all();
         if (! empty($data['provider_id'])) {
             Provider::findOrFail($data['provider_id']);
         }

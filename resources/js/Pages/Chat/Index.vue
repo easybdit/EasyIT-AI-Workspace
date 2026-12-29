@@ -12,6 +12,7 @@ const props = defineProps({
     providers: Array,
     assistants: Array,
     knowledgeBases: Array,
+    prompts: { type: Array, default: () => [] },
     search: String,
 });
 
@@ -24,7 +25,42 @@ const notices = ref([]);
 const draft = ref('');
 const query = ref(props.search || '');
 const scroller = ref(null);
-const sidebarOpen = ref(true);
+const sidebarOpen = ref(typeof window === 'undefined' || window.innerWidth >= 768);
+const images = ref([]);
+const fileInput = ref(null);
+const importInput = ref(null);
+
+// Prompt library: typing "/" at the start opens matching saved prompts.
+const promptMatches = computed(() => {
+    const m = draft.value.match(/^\/([\p{L}\p{N}_-]*)$/u);
+    if (!m) return [];
+    return props.prompts.filter((p) => p.command.toLowerCase().startsWith(m[1].toLowerCase())).slice(0, 8);
+});
+
+function usePrompt(p) {
+    let text = p.content;
+    const vars = [...new Set([...text.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map((x) => x[1]))];
+    for (const v of vars) {
+        const value = window.prompt(v, '');
+        if (value === null) return;
+        text = text.replaceAll(new RegExp(`\\{\\{\\s*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}\\}`, 'g'), value);
+    }
+    draft.value = text;
+}
+
+function pickImages(e) {
+    images.value = Array.from(e.target.files).slice(0, 4);
+}
+
+function importChats(e) {
+    const file = e.target.files[0];
+    if (file) router.post(route('chats.import'), { file }, { forceFormData: true });
+}
+
+async function feedback(m, value) {
+    m.feedback = m.feedback === value ? null : value;
+    await axiosLike('POST', route('messages.feedback', m.id), { feedback: m.feedback });
+}
 
 const providerId = ref(null);
 const model = ref('');
@@ -92,7 +128,7 @@ async function axiosLike(method, url, body) {
 
 async function submit(extra = {}) {
     const text = draft.value.trim();
-    if (!extra.continue && !extra.regenerate && !text) return;
+    if (!extra.continue && !extra.regenerate && !text && !images.value.length) return;
     if (streaming.value) return;
     if (!providerId.value) {
         notices.value.push({ type: 'error', text: t('No AI provider is set up yet. An admin can add one under Admin > Providers.') });
@@ -105,9 +141,17 @@ async function submit(extra = {}) {
         notices.value.push({ type: 'error', text: e.message });
         return;
     }
+    let payload = { content: text, ...extra };
     if (!extra.continue && !extra.regenerate) {
-        messages.value.push({ id: `u${Date.now()}`, role: 'user', content: text });
+        messages.value.push({ id: `u${Date.now()}`, role: 'user', content: text, images: images.value.map((f) => URL.createObjectURL(f)) });
         draft.value = '';
+        if (images.value.length) {
+            payload = new FormData();
+            payload.append('content', text);
+            images.value.forEach((f) => payload.append('images[]', f));
+            images.value = [];
+            if (fileInput.value) fileInput.value.value = '';
+        }
     }
     if (extra.regenerate) {
         const last = messages.value.findLastIndex((m) => m.role === 'assistant');
@@ -118,7 +162,7 @@ async function submit(extra = {}) {
     const live = messages.value[messages.value.length - 1];
     scrollDown();
 
-    await send(route('chat.send', id), { content: text, ...extra }, (ev) => {
+    await send(route('chat.send', id), payload, (ev) => {
         if (ev.type === 'token') {
             live.content += ev.text;
             scrollDown();
@@ -149,6 +193,11 @@ async function submit(extra = {}) {
 }
 
 function onKey(e) {
+    if (e.key === 'Enter' && promptMatches.value.length) {
+        e.preventDefault();
+        usePrompt(promptMatches.value[0]);
+        return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
         submit();
@@ -200,6 +249,8 @@ function copy(text) {
                 <div class="space-y-2 p-3">
                     <Link :href="route('chat.index')" class="btn btn-primary w-full justify-center">+ {{ t('New chat') }}</Link>
                     <form @submit.prevent="doSearch"><input v-model="query" class="input" :placeholder="t('Search chats')" /></form>
+                    <button class="w-full text-left text-xs text-slate-500 hover:underline" @click="importInput.click()">⇪ {{ t('Import chats from ChatGPT or Open WebUI') }}</button>
+                    <input ref="importInput" type="file" accept=".json,application/json" class="hidden" @change="importChats" />
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3 text-sm">
                     <div v-for="(items, group) in grouped" :key="group" class="mb-3">
@@ -254,7 +305,9 @@ function copy(text) {
                             </p>
                         </div>
                         <div v-for="m in messages" :key="m.id" :class="m.role === 'user' ? 'flex justify-end' : ''">
-                            <div v-if="m.role === 'user'" class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-slate-200 px-4 py-2 dark:bg-slate-800">{{ m.content }}</div>
+                            <div v-if="m.role === 'user'" class="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-slate-200 px-4 py-2 dark:bg-slate-800">
+                                <div v-if="m.images?.length" class="mb-2 flex flex-wrap gap-2"><img v-for="src in m.images" :key="src" :src="src" alt="" class="h-24 rounded-lg object-cover" /></div>{{ m.content }}
+                            </div>
                             <div v-else class="group">
                                 <details v-if="m.thinking" class="mb-2 text-sm text-slate-500"><summary>{{ t('Thinking') }}</summary><p class="whitespace-pre-wrap">{{ m.thinking }}</p></details>
                                 <div v-for="tool in m.tools || []" :key="tool" class="mb-1 text-xs text-slate-500">🔧 {{ t('Used tool') }}: {{ tool }}</div>
@@ -267,6 +320,8 @@ function copy(text) {
                                 </div>
                                 <div class="mt-1 flex gap-3 text-xs text-slate-500 opacity-0 group-hover:opacity-100">
                                     <button @click="copy(m.content)">{{ t('Copy') }}</button>
+                                    <button v-if="typeof m.id === 'number'" :class="m.feedback === 1 ? 'text-green-600 opacity-100' : ''" :aria-label="t('Good answer')" @click="feedback(m, 1)">👍</button>
+                                    <button v-if="typeof m.id === 'number'" :class="m.feedback === -1 ? 'text-red-600 opacity-100' : ''" :aria-label="t('Bad answer')" @click="feedback(m, -1)">👎</button>
                                     <button v-if="m === messages[messages.length - 1] && !streaming" @click="submit({ regenerate: true })">{{ t('Regenerate') }}</button>
                                     <span v-if="m.model">{{ m.model }}</span>
                                 </div>
@@ -285,10 +340,16 @@ function copy(text) {
                 </div>
 
                 <div class="border-t border-slate-200 p-3 dark:border-slate-800">
+                    <div v-if="promptMatches.length" class="mx-auto mb-2 max-w-3xl rounded-xl border border-slate-200 bg-white p-1 text-sm shadow dark:border-slate-700 dark:bg-slate-900">
+                        <button v-for="p in promptMatches" :key="p.id" class="block w-full rounded-lg px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800" @click="usePrompt(p)"><code>/{{ p.command }}</code> {{ p.title }}</button>
+                    </div>
+                    <div v-if="images.length" class="mx-auto mb-2 flex max-w-3xl gap-2 text-xs"><span v-for="f in images" :key="f.name" class="rounded bg-slate-200 px-2 py-1 dark:bg-slate-800">🖼 {{ f.name }}</span><button class="text-red-600" @click="images = []">✕</button></div>
                     <form class="mx-auto flex max-w-3xl items-end gap-2" @submit.prevent="submit()">
-                        <textarea v-model="draft" rows="2" class="input max-h-60 min-h-[3rem] resize-y" :placeholder="t('Write a message. Enter sends, Shift+Enter adds a line.')" @keydown="onKey" />
+                        <button type="button" class="btn btn-ghost" :title="t('Attach a picture (for models that can see)')" @click="fileInput.click()">🖼</button>
+                        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" @change="pickImages" />
+                        <textarea v-model="draft" rows="2" class="input max-h-60 min-h-[3rem] resize-y" :placeholder="t('Write a message. Enter sends, Shift+Enter adds a line, / opens saved prompts.')" @keydown="onKey" />
                         <button v-if="streaming" type="button" class="btn btn-ghost" @click="stop">{{ t('Stop') }}</button>
-                        <button v-else class="btn btn-primary" :disabled="!draft.trim()">{{ t('Send') }}</button>
+                        <button v-else class="btn btn-primary" :disabled="!draft.trim() && !images.length">{{ t('Send') }}</button>
                     </form>
                 </div>
             </section>

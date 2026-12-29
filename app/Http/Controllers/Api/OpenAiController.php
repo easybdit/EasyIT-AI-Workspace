@@ -22,6 +22,9 @@ class OpenAiController extends Controller
         $data = [];
         foreach (Provider::where('enabled', true)->get() as $p) {
             foreach ($p->modelList() as $m) {
+                if (! $request->user()->canUseModel($p->id, $m)) {
+                    continue;
+                }
                 $data[] = ['id' => "{$p->id}:{$m}", 'object' => 'model', 'owned_by' => $p->name, 'created' => $p->created_at?->timestamp];
             }
         }
@@ -54,6 +57,10 @@ class OpenAiController extends Controller
         $provider = ctype_digit((string) $providerId) ? Provider::where('enabled', true)->find((int) $providerId) : null;
         if (! $provider || ! $model) {
             return $this->error("Unknown model {$data['model']}. Call GET /v1/models for the list.", 404, 'model_not_found');
+        }
+
+        if (! $user->canUseModel($provider->id, $model)) {
+            return $this->error("You don't have access to {$data['model']}.", 403, 'permission_denied');
         }
 
         $system = collect($data['messages'])->where('role', 'system')->pluck('content')->implode("\n\n");

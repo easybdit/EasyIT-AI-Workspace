@@ -39,6 +39,8 @@ const nav = computed(() => {
         { label: t('Chat'), href: route('chat.index'), active: route().current('chat.*') },
         { label: t('Knowledge'), href: route('knowledge.index'), active: route().current('knowledge.*') },
         { label: t('Assistants'), href: route('assistants.index'), active: route().current('assistants.*') },
+        { label: t('Prompts'), href: route('prompts.index'), active: route().current('prompts.*') },
+        { label: t('Compare'), href: route('compare'), active: route().current('compare') },
     ];
     if (user.value?.is_admin) {
         items.push({ label: t('Admin'), href: route('admin.providers.index'), active: route().current('admin.*') });
@@ -56,7 +58,7 @@ const nav = computed(() => {
                 <span v-else class="bg-brand grid h-7 w-7 place-items-center rounded-lg text-sm text-white">{{ brand.name.charAt(0) }}</span>
                 <span class="hidden sm:inline">{{ brand.name }}</span>
             </Link>
-            <nav class="flex gap-1 text-sm">
+            <nav class="flex gap-1 overflow-x-auto text-sm">
                 <Link v-for="item in nav" :key="item.href" :href="item.href"
                     class="rounded-lg px-3 py-1.5" :class="item.active ? 'bg-slate-200 font-semibold dark:bg-slate-800' : 'hover:bg-slate-100 dark:hover:bg-slate-900'">
                     {{ item.label }}

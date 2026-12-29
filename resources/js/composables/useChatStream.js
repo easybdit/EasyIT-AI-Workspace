@@ -10,15 +10,17 @@ export function useChatStream() {
         streaming.value = true;
         controller = new AbortController();
         try {
+            const isForm = body instanceof FormData;
+            const headers = {
+                Accept: 'text/event-stream',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                'X-Requested-With': 'XMLHttpRequest',
+            };
+            if (!isForm) headers['Content-Type'] = 'application/json';
             const res = await fetch(url, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'text/event-stream',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify(body),
+                headers,
+                body: isForm ? body : JSON.stringify(body),
                 signal: controller.signal,
             });
             if (!res.ok || !res.body) {

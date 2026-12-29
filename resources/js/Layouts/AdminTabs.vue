@@ -3,12 +3,15 @@ import { Link } from '@inertiajs/vue3';
 import { useT } from '../composables/useT';
 const t = useT();
 const tabs = [
+    ['Setup', 'admin.setup'],
     ['Providers', 'admin.providers.index'],
     ['Users', 'admin.users.index'],
+    ['Groups', 'admin.groups.index'],
     ['Settings', 'admin.settings.edit'],
     ['MCP tools', 'admin.mcp.index'],
     ['Usage', 'admin.usage.index'],
     ['Audit log', 'admin.audit.index'],
+    ['Health', 'admin.health'],
 ];
 </script>
 
