@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiToken;
 use App\Models\Assistant;
 use App\Models\Conversation;
 use App\Models\Group;
@@ -9,6 +10,7 @@ use App\Models\Message;
 use App\Models\Prompt;
 use App\Models\Provider;
 use App\Models\UsageRecord;
+use EasyAI\LaravelAI\Exceptions\ProviderException;
 use EasyAI\LaravelAI\Facades\AI;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -40,7 +42,7 @@ class WinningFeaturesTest extends TestCase
     public function test_setup_wizard_tests_a_cloud_key_before_saving(): void
     {
         $owner = $this->owner();
-        AI::fake([new \EasyAI\LaravelAI\Exceptions\ProviderException('401 invalid api key', 'openai')]);
+        AI::fake([new ProviderException('401 invalid api key', 'openai')]);
         $this->actingAs($owner)->post('/admin/setup/cloud', ['driver' => 'openai', 'api_key' => 'sk-bad'])->assertSessionHas('error');
         $this->assertSame(0, Provider::count());
         AI::fake(['OK']);
@@ -119,7 +121,7 @@ class WinningFeaturesTest extends TestCase
         $this->post('/prompts', ['command' => 'mine', 'title' => 'Mine', 'content' => 'x', 'visibility' => 'private']);
         $this->post('/prompts', ['command' => 'bad cmd!', 'title' => 'x', 'content' => 'x', 'visibility' => 'team'])->assertSessionHasErrors('command');
         $this->actingAs($member)->get('/prompts')->assertInertia(fn ($p) => $p->has('prompts', 1)->where('prompts.0.command', 'letter'));
-        $this->delete('/prompts/' . Prompt::where('command', 'letter')->value('id'))->assertForbidden();
+        $this->delete('/prompts/'.Prompt::where('command', 'letter')->value('id'))->assertForbidden();
     }
 
     public function test_groups_limit_models_and_assistants_on_the_server_too(): void
@@ -163,7 +165,7 @@ class WinningFeaturesTest extends TestCase
         $events = $this->sse($this->post("/widget/{$token}/chat", ['messages' => [['role' => 'user', 'content' => 'When do admissions open?']]])->streamedContent());
         $this->assertSame('Admissions open in January.', $events[0]['text']);
         $this->assertSame('widget', UsageRecord::first()->source);
-        $this->get('/widget/' . str_repeat('x', 32))->assertNotFound();
+        $this->get('/widget/'.str_repeat('x', 32))->assertNotFound();
 
         $this->actingAs($owner)->post("/admin/assistants/{$a->id}/widget", ['enabled' => false]);
         auth()->logout();
@@ -201,8 +203,8 @@ class WinningFeaturesTest extends TestCase
         $this->provider($owner);
         $this->actingAs($owner)->get('/admin/health')->assertInertia(fn ($p) => $p->where('checks.0.name', 'Database')->where('checks.0.ok', true));
 
-        $dir = sys_get_temp_dir() . '/ewu-backup-' . uniqid();
-        $this->artisan('ewu:backup', ['--path' => $dir])->assertSuccessful();
+        $dir = sys_get_temp_dir().'/easyit-backup-'.uniqid();
+        $this->artisan('easyit:backup', ['--path' => $dir])->assertSuccessful();
         $zips = glob("{$dir}/backup-*.zip");
         $this->assertCount(1, $zips);
         $zip = new \ZipArchive;
@@ -222,7 +224,7 @@ class WinningFeaturesTest extends TestCase
         $member = $this->memberOf($owner->currentTeam);
         $this->actingAs($owner);
         Group::create(['name' => 'G', 'models' => ["{$p->id}:small"]])->users()->attach($member->id);
-        [, $key] = \App\Models\ApiToken::issue($member, 'k');
+        [, $key] = ApiToken::issue($member, 'k');
         auth()->logout();
         $this->getJson('/api/v1/models', ['Authorization' => "Bearer {$key}"])->assertJsonCount(1, 'data');
         $this->postJson('/api/v1/chat/completions', ['model' => "{$p->id}:big", 'messages' => [['role' => 'user', 'content' => 'x']]], ['Authorization' => "Bearer {$key}"])->assertForbidden();

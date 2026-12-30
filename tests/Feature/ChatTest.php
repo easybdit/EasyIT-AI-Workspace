@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Assistant;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\UsageRecord;
@@ -42,7 +43,7 @@ class ChatTest extends TestCase
         $user = $this->owner();
         $provider = $this->provider($user);
         $this->actingAs($user);
-        $assistant = \App\Models\Assistant::create(['name' => 'Teacher', 'instructions' => 'You are a patient teacher.', 'provider_id' => $provider->id, 'visibility' => 'team']);
+        $assistant = Assistant::create(['name' => 'Teacher', 'instructions' => 'You are a patient teacher.', 'provider_id' => $provider->id, 'visibility' => 'team']);
         $id = $this->postJson('/chat', ['assistant_id' => $assistant->id])->json('id');
         $this->post("/chat/{$id}/send", ['content' => 'One'])->streamedContent();
         $this->post("/chat/{$id}/send", ['content' => 'Two'])->streamedContent();

@@ -22,9 +22,7 @@ class ToolRegistry
     /** @var array<int, array{tool: string, approval_id: int, arguments: array}> */
     public array $pendingApprovals = [];
 
-    public function __construct(protected RagService $rag)
-    {
-    }
+    public function __construct(protected RagService $rag) {}
 
     /** @return Tool[] */
     public function forConversation(Conversation $conversation, ?Assistant $assistant): array
@@ -68,7 +66,7 @@ class ToolRegistry
                 $auto = in_array($def['name'], $server->auto_approve ?? [], true);
                 $tools[] = Tool::make(
                     $name,
-                    mb_substr(($def['description'] ?? $def['name']) . " (from {$server->name})", 0, 1000),
+                    mb_substr(($def['description'] ?? $def['name'])." (from {$server->name})", 0, 1000),
                     $def['inputSchema'] ?? ['type' => 'object', 'properties' => (object) []],
                     fn (array $a) => $auto
                         ? (new McpClient($server))->callTool($def['name'], $a)

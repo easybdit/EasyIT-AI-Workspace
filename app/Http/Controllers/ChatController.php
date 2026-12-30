@@ -2,14 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\IndexDocument;
 use App\Models\Assistant;
+use App\Models\AuditLog;
 use App\Models\Conversation;
+use App\Models\Document;
 use App\Models\KnowledgeBase;
 use App\Models\Message;
+use App\Models\Prompt;
 use App\Models\Provider;
+use App\Models\TeamInvite;
 use App\Models\ToolApproval;
 use App\Services\ChatService;
+use App\Services\Rag\DocumentParser;
+use App\Support\Brand;
+use App\Support\ModelLabels;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -48,12 +57,16 @@ class ChatController extends Controller
                     'images' => collect($m->attachments ?? [])->keys()->map(fn ($i) => route('chat.image', [$m->id, $i]))->all(),
                 ]),
                 'pending_approvals' => ToolApproval::where('conversation_id', $conversation->id)->where('status', 'pending')->get(['id', 'tool', 'arguments']),
+                'files' => $this->chatFiles($conversation),
             ] : null,
             'providers' => $this->providersForUser($request),
-            'assistants' => Assistant::visibleTo($user)->orderBy('name')->get(['id', 'name', 'description']),
-            'prompts' => \App\Models\Prompt::where(fn ($q) => $q->where('visibility', 'team')->orWhere('user_id', $user->id))->orderBy('command')->get(['id', 'command', 'title', 'content']),
-            'knowledgeBases' => KnowledgeBase::orderBy('name')->get(['id', 'name']),
+            'assistants' => Assistant::visibleTo($user)->orderBy('name')->get(['id', 'name', 'description', 'starters', 'icon']),
+            'prompts' => Prompt::where(fn ($q) => $q->where('visibility', 'team')->orWhere('user_id', $user->id))->orderBy('command')->get(['id', 'command', 'title', 'content']),
+            'knowledgeBases' => KnowledgeBase::whereNull('conversation_id')->orderBy('name')->get(['id', 'name']),
             'search' => $search,
+            'fileExtensions' => DocumentParser::EXTENSIONS,
+            'preselectAssistant' => $request->integer('assistant') ?: null,
+            'onboarding' => fn () => $this->onboarding($request),
         ]);
     }
 
@@ -68,7 +81,10 @@ class ChatController extends Controller
                     $models = array_values(array_filter($models, fn ($m) => in_array("{$p->id}:{$m}", $allowed, true)));
                 }
 
-                return ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'models' => $models, 'default_model' => $p->default_model];
+                $team = request()->user()->currentTeam;
+
+                return ['id' => $p->id, 'name' => $p->name, 'driver' => $p->driver, 'models' => $models, 'default_model' => $p->default_model,
+                    'meta' => collect($models)->mapWithKeys(fn ($m) => [$m => ModelLabels::for($p, $m, $team)])->all()];
             })
             ->filter(fn ($p) => $p['models'])->values()->all();
     }
@@ -135,9 +151,16 @@ class ChatController extends Controller
             'content' => ['nullable', 'string', 'max:100000'],
             'continue' => ['sometimes', 'boolean'],
             'regenerate' => ['sometimes', 'boolean'],
+            'edit_message_id' => ['sometimes', 'integer'],
             'images' => ['sometimes', 'array', 'max:4'],
             'images.*' => ['image', 'mimes:png,jpg,jpeg,webp,gif', 'max:5120'],
         ]);
+
+        // Editing a question: the old question and everything after it is replaced.
+        if (! empty($data['edit_message_id'])) {
+            $edited = $conversation->messages()->where('role', 'user')->findOrFail($data['edit_message_id']);
+            $conversation->messages()->where('id', '>=', $edited->id)->delete();
+        }
 
         if (! empty($data['regenerate'])) {
             $conversation->messages()->where('role', 'assistant')->latest('id')->first()?->delete();
@@ -150,7 +173,7 @@ class ChatController extends Controller
                     'type' => 'image',
                     'name' => mb_substr($image->getClientOriginalName(), 0, 200),
                     'mime' => $image->getMimeType(),
-                    'path' => $image->store("chat-images/{$conversation->team_id}/{$conversation->id}", config('easywebui.files_disk')),
+                    'path' => $image->store("chat-images/{$conversation->team_id}/{$conversation->id}", config('workspace.files_disk')),
                 ];
             }
             $conversation->messages()->create(['role' => 'user', 'content' => $data['content'], 'attachments' => $attachments ?: null]);
@@ -163,7 +186,7 @@ class ChatController extends Controller
 
         return response()->stream(function () use ($chat, $conversation, $user) {
             $emit = function (array $event) {
-                echo 'data: ' . json_encode($event, JSON_UNESCAPED_UNICODE) . "\n\n";
+                echo 'data: '.json_encode($event, JSON_UNESCAPED_UNICODE)."\n\n";
                 if (ob_get_level() > 0) {
                     @ob_flush();
                 }
@@ -183,7 +206,7 @@ class ChatController extends Controller
         abort_unless($approval->user_id === $request->user()->id && $approval->status === 'pending', 404);
         $data = $request->validate(['decision' => ['required', 'in:approve,reject']]);
         $approval->update(['status' => $data['decision'] === 'approve' ? 'approved' : 'rejected']);
-        \App\Models\AuditLog::record('tool.' . $approval->status, $approval->tool, ['arguments' => $approval->arguments]);
+        AuditLog::record('tool.'.$approval->status, $approval->tool, ['arguments' => $approval->arguments]);
         if ($data['decision'] === 'reject') {
             $approval->conversation_id && Conversation::find($approval->conversation_id)?->messages()->create([
                 'role' => 'user', 'content' => "I did not approve the action {$approval->tool}. Do not run it.",
@@ -207,7 +230,7 @@ class ChatController extends Controller
         abort_unless($message->conversation()->where('user_id', $request->user()->id)->exists(), 404);
         $a = $message->attachments[$index] ?? abort(404);
 
-        return \Illuminate\Support\Facades\Storage::disk(config('easywebui.files_disk'))->response($a['path'], $a['name']);
+        return Storage::disk(config('workspace.files_disk'))->response($a['path'], $a['name']);
     }
 
     public function share(Request $request, Conversation $conversation)
@@ -223,13 +246,142 @@ class ChatController extends Controller
         $this->own($request, $conversation);
         $md = "# {$conversation->title}\n\n";
         foreach ($conversation->messages as $m) {
-            $md .= '**' . ($m->role === 'user' ? 'You' : 'AI') . ":**\n\n{$m->content}\n\n";
+            $md .= '**'.($m->role === 'user' ? 'You' : 'AI').":**\n\n{$m->content}\n\n";
         }
 
         return response($md, 200, [
             'Content-Type' => 'text/markdown; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="' . Str::slug($conversation->title ?: 'chat') . '.md"',
+            'Content-Disposition' => 'attachment; filename="'.Str::slug($conversation->title ?: 'chat').'.md"',
         ]);
+    }
+
+    /** Files dropped into this chat, with their indexing state. */
+    protected function chatFiles(Conversation $conversation): array
+    {
+        $kb = KnowledgeBase::where('conversation_id', $conversation->id)->first();
+
+        return $kb ? Document::where('knowledge_base_id', $kb->id)->orderBy('id')
+            ->get(['id', 'name', 'size', 'status', 'error'])->toArray() : [];
+    }
+
+    public function attach(Request $request, Conversation $conversation)
+    {
+        $this->own($request, $conversation);
+        abort_unless($request->user()->canChat(), 403);
+        $request->validate([
+            'files' => ['required', 'array', 'max:10'],
+            'files.*' => ['file', 'max:'.config('workspace.max_upload_kb'), 'extensions:'.implode(',', DocumentParser::EXTENSIONS)],
+        ]);
+        $kb = KnowledgeBase::firstOrCreate(
+            ['conversation_id' => $conversation->id],
+            ['user_id' => $request->user()->id, 'name' => 'Files in: '.mb_substr($conversation->title ?: 'chat', 0, 80), 'provider_id' => $conversation->provider_id]
+        );
+        foreach ($request->file('files') as $file) {
+            $doc = Document::create([
+                'knowledge_base_id' => $kb->id,
+                'name' => mb_substr($file->getClientOriginalName(), 0, 250),
+                'path' => $file->store("knowledge/{$kb->team_id}/{$kb->id}", config('workspace.files_disk')),
+                'mime' => $file->getMimeType(),
+                'size' => $file->getSize(),
+            ]);
+            IndexDocument::dispatch($doc->id);
+        }
+        $ids = $conversation->knowledge_base_ids ?? [];
+        if (! in_array($kb->id, $ids, true)) {
+            $conversation->update(['knowledge_base_ids' => [...$ids, $kb->id]]);
+        }
+
+        return response()->json(['files' => $this->chatFiles($conversation)]);
+    }
+
+    public function files(Request $request, Conversation $conversation)
+    {
+        $this->own($request, $conversation);
+
+        return response()->json(['files' => $this->chatFiles($conversation)]);
+    }
+
+    public function removeFile(Request $request, Conversation $conversation, Document $document)
+    {
+        $this->own($request, $conversation);
+        $kb = KnowledgeBase::where('conversation_id', $conversation->id)->firstOrFail();
+        abort_unless($document->knowledge_base_id === $kb->id, 404);
+        Storage::disk(config('workspace.files_disk'))->delete($document->path);
+        $document->delete();
+
+        return response()->json(['files' => $this->chatFiles($conversation)]);
+    }
+
+    /** One answer as a Word file, or a print page the browser can save as PDF. */
+    public function download(Request $request, Message $message, string $format)
+    {
+        $conversation = Conversation::findOrFail($message->conversation_id);
+        $this->own($request, $conversation);
+        abort_unless(in_array($format, ['doc', 'print'], true), 404);
+        $html = view('message-export', [
+            'title' => $conversation->title ?: 'Answer',
+            'body' => Str::markdown((string) $message->content, ['html_input' => 'escape', 'allow_unsafe_links' => false]),
+            'brand' => Brand::for($request->user()->currentTeam),
+            'date' => $message->created_at?->toDayDateTimeString(),
+            'print' => $format === 'print',
+        ])->render();
+        if ($format === 'print') {
+            return response($html);
+        }
+
+        return response($html, 200, [
+            'Content-Type' => 'application/msword; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="'.(Str::slug($conversation->title ?: 'answer') ?: 'answer').'.doc"',
+        ]);
+    }
+
+    /** Ctrl+K search across chats, assistants and knowledge. */
+    public function search(Request $request)
+    {
+        $q = trim((string) ($request->validate(['q' => ['nullable', 'string', 'max:200']])['q'] ?? ''));
+        $user = $request->user();
+        $like = '%'.addcslashes($q, '%_\\').'%';
+
+        return response()->json([
+            'chats' => Conversation::where('user_id', $user->id)
+                ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', $like)
+                    ->orWhereHas('messages', fn ($m) => $m->where('content', 'like', $like))))
+                ->orderByDesc('updated_at')->take(8)->get(['id', 'title'])
+                ->map(fn ($c) => ['title' => $c->title, 'url' => route('chat.show', $c->id)]),
+            'assistants' => Assistant::visibleTo($user)->when($q !== '', fn ($w) => $w->where('name', 'like', $like))
+                ->orderBy('name')->take(5)->get(['id', 'name'])
+                ->map(fn ($a) => ['title' => $a->name, 'url' => route('chat.index', ['assistant' => $a->id])]),
+            'knowledge' => KnowledgeBase::whereNull('conversation_id')->when($q !== '', fn ($w) => $w->where('name', 'like', $like))
+                ->orderBy('name')->take(5)->get(['id', 'name'])
+                ->map(fn ($k) => ['title' => $k->name, 'url' => route('knowledge.show', $k->id)]),
+        ]);
+    }
+
+    /** First steps for admins until they finish or hide the list. */
+    protected function onboarding(Request $request): ?array
+    {
+        $user = $request->user();
+        $team = $user->currentTeam;
+        if (! $user->isTeamAdmin() || $team->setting('onboarding_dismissed')) {
+            return null;
+        }
+        $steps = [
+            ['key' => 'ai', 'done' => Provider::exists(), 'url' => route('admin.setup')],
+            ['key' => 'files', 'done' => KnowledgeBase::whereNull('conversation_id')->exists(), 'url' => route('knowledge.index')],
+            ['key' => 'assistant', 'done' => Assistant::exists(), 'url' => route('assistants.index')],
+            ['key' => 'team', 'done' => $team->users()->count() > 1 || TeamInvite::exists(), 'url' => route('admin.users.index')],
+        ];
+
+        return collect($steps)->every('done') ? null : ['steps' => $steps];
+    }
+
+    public function dismissOnboarding(Request $request)
+    {
+        abort_unless($request->user()->isTeamAdmin(), 403);
+        $team = $request->user()->currentTeam;
+        $team->update(['settings' => array_replace_recursive($team->settings ?? [], ['onboarding_dismissed' => true])]);
+
+        return back();
     }
 
     protected function own(Request $request, Conversation $conversation): void

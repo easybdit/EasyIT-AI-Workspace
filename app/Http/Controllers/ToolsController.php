@@ -40,7 +40,7 @@ class ToolsController extends Controller
 
         return response()->stream(function () use ($factory, $provider, $model, $data, $guard, $usage, $team, $user) {
             $emit = function (array $e) {
-                echo 'data: ' . json_encode($e, JSON_UNESCAPED_UNICODE) . "\n\n";
+                echo 'data: '.json_encode($e, JSON_UNESCAPED_UNICODE)."\n\n";
                 if (ob_get_level() > 0) {
                     @ob_flush();
                 }
@@ -103,7 +103,7 @@ class ToolsController extends Controller
         try {
             $count = $importer->import($request->user(), file_get_contents($request->file('file')->getRealPath()));
         } catch (Throwable $e) {
-            return back()->with('error', 'Import failed: ' . $e->getMessage());
+            return back()->with('error', 'Import failed: '.$e->getMessage());
         }
         AuditLog::record('chats.imported', null, ['count' => $count]);
 

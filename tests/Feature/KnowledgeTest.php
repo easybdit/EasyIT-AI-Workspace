@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Chunk;
 use App\Models\Document;
 use App\Models\KnowledgeBase;
+use App\Services\Rag\Chunker;
+use App\Services\Rag\DocumentParser;
 use EasyAI\LaravelAI\Facades\AI;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -41,15 +44,15 @@ class KnowledgeTest extends TestCase
         $kb = KnowledgeBase::create(['name' => 'School rules']);
 
         $text = "The tuition fee is 5000 taka per month. Pay the fee by the 10th.\n\n"
-            . str_repeat('filler words about nothing ', 400)
-            . "\n\nThe school bus route starts at Katalganj at 7 AM.";
+            .str_repeat('filler words about nothing ', 400)
+            ."\n\nThe school bus route starts at Katalganj at 7 AM.";
         $this->post("/knowledge/{$kb->id}/files", ['files' => [UploadedFile::fake()->createWithContent('rules.txt', $text)]])->assertRedirect();
 
         $doc = Document::first();
         $this->assertSame('ready', $doc->status, (string) $doc->error);
         $this->assertGreaterThan(1, $doc->chunk_count);
 
-        $results = $this->getJson("/knowledge/{$kb->id}/search?q=" . urlencode('what is the bus route?'))->json('results');
+        $results = $this->getJson("/knowledge/{$kb->id}/search?q=".urlencode('what is the bus route?'))->json('results');
         $this->assertStringContainsString('bus route', $results[0]['content']);
         $this->assertSame('rules.txt', $results[0]['document']);
     }
@@ -65,7 +68,7 @@ class KnowledgeTest extends TestCase
         $this->actingAs($user);
         $kb = KnowledgeBase::create(['name' => 'Fees']);
         $doc = Document::create(['knowledge_base_id' => $kb->id, 'name' => 'fees.txt', 'path' => 'x', 'status' => 'ready']);
-        $chunk = new \App\Models\Chunk(['knowledge_base_id' => $kb->id, 'document_id' => $doc->id, 'content' => 'Tuition fee is 5000 taka.', 'page' => 2]);
+        $chunk = new Chunk(['knowledge_base_id' => $kb->id, 'document_id' => $doc->id, 'content' => 'Tuition fee is 5000 taka.', 'page' => 2]);
         $chunk->setVector([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         $chunk->save();
 
@@ -94,7 +97,7 @@ class KnowledgeTest extends TestCase
 
     public function test_parser_reads_docx_xlsx_and_pptx(): void
     {
-        $dir = sys_get_temp_dir() . '/ewu-' . uniqid();
+        $dir = sys_get_temp_dir().'/easyit-'.uniqid();
         mkdir($dir);
         $make = function (string $name, array $entries) use ($dir) {
             $zip = new \ZipArchive;
@@ -106,7 +109,7 @@ class KnowledgeTest extends TestCase
 
             return "{$dir}/{$name}";
         };
-        $parser = new \App\Services\Rag\DocumentParser;
+        $parser = new DocumentParser;
 
         $docx = $make('a.docx', ['word/document.xml' => '<w:document><w:body><w:p><w:r><w:t>প্রথম অনুচ্ছেদ</w:t></w:r></w:p><w:p><w:r><w:t>Second &amp; last</w:t></w:r></w:p></w:body></w:document>']);
         $this->assertSame("প্রথম অনুচ্ছেদ\nSecond & last", $parser->parse($docx, 'docx')[0]['text']);
@@ -123,7 +126,7 @@ class KnowledgeTest extends TestCase
 
     public function test_chunker_handles_bangla_by_words(): void
     {
-        $chunks = (new \App\Services\Rag\Chunker(10, 2))->chunk([['page' => 1, 'text' => implode(' ', array_fill(0, 25, 'শব্দ'))]]);
+        $chunks = (new Chunker(10, 2))->chunk([['page' => 1, 'text' => implode(' ', array_fill(0, 25, 'শব্দ'))]]);
         $this->assertCount(3, $chunks);
         $this->assertSame(10, count(explode(' ', $chunks[0]['content'])));
     }

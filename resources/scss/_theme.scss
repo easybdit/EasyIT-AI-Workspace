@@ -1,0 +1,84 @@
+@use 'tokens' as t;
+
+:root {
+    --brand: #{t.$brand-fallback};
+    --brand-2: color-mix(in oklab, var(--brand) 55%, #{t.$accent-mix});
+    --brand-soft: color-mix(in oklab, var(--brand) 10%, transparent);
+    --brand-ring: color-mix(in oklab, var(--brand) 28%, transparent);
+    --gradient: linear-gradient(135deg, var(--brand), var(--brand-2));
+
+    --bg: oklch(0.985 0.002 270);
+    --surface: #fff;
+    --surface-2: oklch(0.967 0.003 270);
+    --surface-3: oklch(0.94 0.004 270);
+    --border: oklch(0.92 0.005 270);
+    --border-strong: oklch(0.87 0.007 270);
+    --text: oklch(0.21 0.008 270);
+    --muted: oklch(0.52 0.014 270);
+    --glass: rgb(255 255 255 / 0.72);
+
+    --radius: #{t.$radius};
+    color-scheme: light;
+}
+
+.dark {
+    --bg: oklch(0.155 0.006 270);
+    --surface: oklch(0.19 0.007 270);
+    --surface-2: oklch(0.225 0.008 270);
+    --surface-3: oklch(0.27 0.009 270);
+    --border: oklch(0.27 0.01 270);
+    --border-strong: oklch(0.34 0.012 270);
+    --text: oklch(0.95 0.004 270);
+    --muted: oklch(0.68 0.012 270);
+    --glass: rgb(24 24 32 / 0.7);
+    --brand-soft: color-mix(in oklab, var(--brand) 18%, transparent);
+    --brand-ring: color-mix(in oklab, var(--brand) 40%, transparent);
+    color-scheme: dark;
+}
+
+html, body { height: 100%; }
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
+    -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--brand-ring); }
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--brand); }
+
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
+// Text size chosen by the person (Account menu > Text size).
+html[data-font='sm'] { font-size: 93.75%; }
+html[data-font='lg'] { font-size: 112.5%; }
+html[data-font='xl'] { font-size: 125%; }
+
+// High contrast: darker text, stronger borders, underlined links.
+.contrast {
+    --muted: oklch(0.35 0.01 270);
+    --border: oklch(0.55 0.01 270);
+    --border-strong: oklch(0.4 0.01 270);
+    --text: #000;
+    --surface-2: #fff;
+    --glass: #fff;
+
+    a:not(.btn):not(.menu-item) { text-decoration: underline; }
+    :focus-visible { outline-width: 3px; }
+}
+
+.dark.contrast {
+    --muted: oklch(0.85 0.01 270);
+    --border: oklch(0.6 0.01 270);
+    --border-strong: oklch(0.75 0.01 270);
+    --text: #fff;
+    --surface-2: #000;
+    --glass: #000;
+}

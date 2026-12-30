@@ -14,9 +14,9 @@ class Brand
         $logo = $team?->setting('brand.logo_path');
 
         return [
-            'name' => $team?->setting('brand.name') ?: config('easywebui.name'),
+            'name' => $team?->setting('brand.name') ?: config('workspace.name'),
             'logo_url' => $logo ? Storage::disk('public')->url($logo) : null,
-            'primary_color' => $team?->setting('brand.primary_color') ?: '#2563eb',
+            'primary_color' => $team?->setting('brand.primary_color') ?: '#4f46e5',
             'login_text' => $team?->setting('brand.login_text'),
             'footer_text' => $team?->setting('brand.footer_text'),
         ];
@@ -25,7 +25,7 @@ class Brand
     /** On a self-hosted install the login page shows the first team's brand. */
     protected static function defaultTeam(): ?Team
     {
-        if (config('easywebui.mode') !== 'selfhosted') {
+        if (config('workspace.mode') !== 'selfhosted') {
             return null;
         }
         try {

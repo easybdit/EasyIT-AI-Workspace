@@ -11,8 +11,7 @@ class Chunker
     public function __construct(
         protected int $size = 350,
         protected int $overlap = 50,
-    ) {
-    }
+    ) {}
 
     /** @param array<int, array{page: ?int, text: string}> $pages */
     public function chunk(array $pages): array

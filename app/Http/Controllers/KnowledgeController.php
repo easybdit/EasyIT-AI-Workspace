@@ -18,7 +18,7 @@ class KnowledgeController extends Controller
     public function index()
     {
         return Inertia::render('Knowledge/Index', [
-            'knowledgeBases' => KnowledgeBase::withCount('documents')->orderBy('name')->get(),
+            'knowledgeBases' => KnowledgeBase::whereNull('conversation_id')->withCount('documents')->orderBy('name')->get(),
             'providers' => Provider::where('enabled', true)->get(['id', 'name', 'driver', 'embedding_model']),
         ]);
     }
@@ -47,7 +47,7 @@ class KnowledgeController extends Controller
             'knowledgeBase' => $knowledgeBase,
             'documents' => $knowledgeBase->documents()->latest()->get(['id', 'name', 'size', 'status', 'error', 'chunk_count', 'created_at']),
             'extensions' => DocumentParser::EXTENSIONS,
-            'maxKb' => config('easywebui.max_upload_kb'),
+            'maxKb' => config('workspace.max_upload_kb'),
         ]);
     }
 
@@ -55,7 +55,7 @@ class KnowledgeController extends Controller
     {
         abort_unless($request->user()->isTeamAdmin() || $knowledgeBase->user_id === $request->user()->id, 403);
         foreach ($knowledgeBase->documents as $doc) {
-            Storage::disk(config('easywebui.files_disk'))->delete($doc->path);
+            Storage::disk(config('workspace.files_disk'))->delete($doc->path);
         }
         AuditLog::record('knowledge.deleted', $knowledgeBase->name);
         $knowledgeBase->delete();
@@ -68,11 +68,11 @@ class KnowledgeController extends Controller
         abort_unless($request->user()->canChat(), 403);
         $request->validate([
             'files' => ['required', 'array', 'max:20'],
-            'files.*' => ['file', 'max:' . config('easywebui.max_upload_kb'), 'extensions:' . implode(',', DocumentParser::EXTENSIONS)],
+            'files.*' => ['file', 'max:'.config('workspace.max_upload_kb'), 'extensions:'.implode(',', DocumentParser::EXTENSIONS)],
         ]);
 
         foreach ($request->file('files') as $file) {
-            $path = $file->store("knowledge/{$knowledgeBase->team_id}/{$knowledgeBase->id}", config('easywebui.files_disk'));
+            $path = $file->store("knowledge/{$knowledgeBase->team_id}/{$knowledgeBase->id}", config('workspace.files_disk'));
             $doc = Document::create([
                 'knowledge_base_id' => $knowledgeBase->id,
                 'name' => mb_substr($file->getClientOriginalName(), 0, 250),
@@ -96,7 +96,7 @@ class KnowledgeController extends Controller
 
     public function destroyDocument(Document $document)
     {
-        Storage::disk(config('easywebui.files_disk'))->delete($document->path);
+        Storage::disk(config('workspace.files_disk'))->delete($document->path);
         $document->delete();
 
         return back();

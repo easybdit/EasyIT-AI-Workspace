@@ -4,38 +4,75 @@ namespace App\Jobs;
 
 use App\Models\Provider;
 use App\Services\OllamaService;
+use App\Support\OllamaPulls;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class PullOllamaModel implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 3700;
+    public int $timeout = 0;
 
     public int $tries = 1;
 
-    public function __construct(public int $providerId, public string $model)
-    {
-    }
+    public function __construct(public int $providerId, public string $model, public bool $makeEmbedding = false) {}
 
     public function handle(OllamaService $ollama): void
     {
-        $key = "ollama-pull:{$this->providerId}:{$this->model}";
         $provider = Provider::withoutGlobalScopes()->findOrFail($this->providerId);
-        Cache::put($key, 'downloading', 3600);
+        OllamaPulls::clearCancel($provider->id, $this->model);
+        $started = microtime(true);
+        $lastWrite = 0.0;
+        $samples = [];
+
+        $state = ['state' => 'downloading', 'status' => 'starting', 'completed' => 0, 'total' => 0, 'percent' => 0, 'speed' => 0, 'eta' => null, 'started_at' => (int) $started];
+        OllamaPulls::put($provider->id, $this->model, $state);
+
         try {
-            $ollama->pull($provider->url ?: 'http://127.0.0.1:11434', $this->model);
+            $ollama->pullWithProgress($provider->url ?: 'http://127.0.0.1:11434', $this->model,
+                function (string $status, int $completed, int $total) use (&$state, &$lastWrite, &$samples, $provider) {
+                    $now = microtime(true);
+                    $samples[] = [$now, $completed];
+                    $samples = array_values(array_filter($samples, fn ($s) => $now - $s[0] <= 8));
+                    $speed = count($samples) > 1 && $now > $samples[0][0] ? max(0, ($completed - $samples[0][1]) / ($now - $samples[0][0])) : 0;
+                    $state = array_merge($state, [
+                        'state' => str_starts_with($status, 'verifying') || str_starts_with($status, 'writing') ? 'verifying' : 'downloading',
+                        'status' => $status,
+                        'completed' => $completed,
+                        'total' => $total,
+                        'percent' => $total > 0 ? min(100, round($completed / $total * 100, 1)) : 0,
+                        'speed' => (int) $speed,
+                        'eta' => $speed > 0 && $total > $completed ? (int) (($total - $completed) / $speed) : null,
+                    ]);
+                    if ($now - $lastWrite > 0.7) {
+                        $lastWrite = $now;
+                        OllamaPulls::put($provider->id, $this->model, $state);
+
+                        return ! OllamaPulls::cancelled($provider->id, $this->model);
+                    }
+
+                    return true;
+                });
+
             $models = $provider->models ?? [];
             if ($this->model !== $provider->default_model && ! in_array($this->model, $models, true)) {
                 $models[] = $this->model;
-                $provider->update(['models' => $models]);
             }
-            Cache::put($key, 'done', 600);
+            $provider->forceFill(['models' => array_values($models)]);
+            if ($this->makeEmbedding) {
+                $provider->embedding_model = $this->model;
+            }
+            $provider->save();
+            OllamaPulls::put($provider->id, $this->model, array_merge($state, ['state' => 'done', 'status' => 'success', 'percent' => 100, 'eta' => null]));
         } catch (Throwable $e) {
-            Cache::put($key, 'failed: ' . mb_substr($e->getMessage(), 0, 200), 600);
+            $cancelled = OllamaPulls::cancelled($provider->id, $this->model);
+            OllamaPulls::put($provider->id, $this->model, array_merge($state, [
+                'state' => $cancelled ? 'cancelled' : 'failed',
+                'error' => $cancelled ? null : mb_substr($e->getMessage(), 0, 200),
+            ]));
+            OllamaPulls::clearCancel($provider->id, $this->model);
         }
     }
 }

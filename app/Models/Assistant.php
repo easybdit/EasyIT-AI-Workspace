@@ -12,11 +12,11 @@ class Assistant extends Model
 
     public const BUILTIN_TOOLS = ['web_search', 'current_time', 'calculator', 'knowledge_search'];
 
-    protected $fillable = ['team_id', 'user_id', 'provider_id', 'name', 'description', 'instructions', 'model', 'knowledge_base_ids', 'tools', 'visibility', 'group_ids', 'widget_token', 'widget_origins', 'widget_greeting'];
+    protected $fillable = ['team_id', 'user_id', 'provider_id', 'name', 'description', 'instructions', 'model', 'knowledge_base_ids', 'tools', 'visibility', 'group_ids', 'widget_token', 'widget_origins', 'widget_greeting', 'starters', 'icon'];
 
     protected function casts(): array
     {
-        return ['knowledge_base_ids' => 'array', 'tools' => 'array', 'group_ids' => 'array', 'widget_origins' => 'array'];
+        return ['knowledge_base_ids' => 'array', 'tools' => 'array', 'group_ids' => 'array', 'widget_origins' => 'array', 'starters' => 'array'];
     }
 
     /** Assistants the user may see: team-wide (and in one of their groups, if limited) or their own. */

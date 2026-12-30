@@ -61,7 +61,7 @@ class User extends Authenticatable
         if ($fromGroups) {
             return $fromGroups;
         }
-        $byRole = $this->currentTeam?->setting('models_by_role.' . $this->roleIn());
+        $byRole = $this->currentTeam?->setting('models_by_role.'.$this->roleIn());
 
         return is_array($byRole) && $byRole ? $byRole : null;
     }

@@ -12,7 +12,7 @@ class UsageService
         if (method_exists($response, 'getEstimatedCost') && ($cost = $response->getEstimatedCost()) !== null) {
             return (float) $cost;
         }
-        $price = config('easywebui.prices.' . $response->getModel());
+        $price = config('workspace.prices.'.$response->getModel());
         if (! $price) {
             return 0.0;
         }

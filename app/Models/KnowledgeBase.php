@@ -11,7 +11,7 @@ class KnowledgeBase extends Model
 {
     use BelongsToTeam;
 
-    protected $fillable = ['team_id', 'user_id', 'provider_id', 'name', 'description', 'embedding_model'];
+    protected $fillable = ['team_id', 'user_id', 'provider_id', 'conversation_id', 'name', 'description', 'embedding_model'];
 
     public function documents(): HasMany
     {

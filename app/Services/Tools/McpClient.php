@@ -16,9 +16,7 @@ class McpClient
 
     protected int $id = 0;
 
-    public function __construct(protected McpServer $server)
-    {
-    }
+    public function __construct(protected McpServer $server) {}
 
     public function listTools(): array
     {
@@ -53,7 +51,7 @@ class McpClient
         $this->rpc('initialize', [
             'protocolVersion' => '2025-06-18',
             'capabilities' => (object) [],
-            'clientInfo' => ['name' => config('easywebui.name'), 'version' => '0.1.0'],
+            'clientInfo' => ['name' => config('workspace.name'), 'version' => '0.1.0'],
         ]);
         $this->notify('notifications/initialized');
     }
@@ -106,7 +104,7 @@ class McpClient
         }
 
         if (isset($payload['error'])) {
-            throw new RuntimeException('MCP error: ' . ($payload['error']['message'] ?? 'unknown'));
+            throw new RuntimeException('MCP error: '.($payload['error']['message'] ?? 'unknown'));
         }
 
         return $payload['result'] ?? [];

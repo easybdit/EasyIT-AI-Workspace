@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Assistant;
+use App\Models\Conversation;
 use App\Models\McpServer;
 use App\Models\ToolApproval;
 use App\Services\Tools\Calculator;
@@ -26,9 +27,9 @@ class ToolsTest extends TestCase
             return match ($method) {
                 'initialize' => Http::response(['jsonrpc' => '2.0', 'id' => $request['id'], 'result' => ['protocolVersion' => '2025-06-18']], 200, ['Mcp-Session-Id' => 'sess-1']),
                 'notifications/initialized' => Http::response('', 202),
-                'tools/list' => Http::response("event: message\ndata: " . json_encode(['jsonrpc' => '2.0', 'id' => $request['id'], 'result' => ['tools' => [
+                'tools/list' => Http::response("event: message\ndata: ".json_encode(['jsonrpc' => '2.0', 'id' => $request['id'], 'result' => ['tools' => [
                     ['name' => 'create_ticket', 'description' => 'Opens a support ticket', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string']]]],
-                ]]]) . "\n\n", 200, ['Content-Type' => 'text/event-stream']),
+                ]]])."\n\n", 200, ['Content-Type' => 'text/event-stream']),
                 'tools/call' => Http::response(['jsonrpc' => '2.0', 'id' => $request['id'], 'result' => ['content' => [['type' => 'text', 'text' => 'Ticket #42 created']]]]),
             };
         }]);
@@ -77,7 +78,7 @@ class ToolsTest extends TestCase
         $owner = $this->owner();
         $other = $this->memberOf($owner->currentTeam);
         $this->actingAs($owner);
-        $conv = \App\Models\Conversation::create(['user_id' => $owner->id]);
+        $conv = Conversation::create(['user_id' => $owner->id]);
         $a = ToolApproval::create(['conversation_id' => $conv->id, 'user_id' => $owner->id, 'tool' => '1:x', 'arguments' => []]);
         $this->actingAs($other)->postJson("/approvals/{$a->id}", ['decision' => 'approve'])->assertNotFound();
         $this->assertSame('pending', $a->fresh()->status);

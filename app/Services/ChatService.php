@@ -9,7 +9,10 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\Rag\RagService;
 use App\Services\Tools\ToolRegistry;
+use App\Support\ErrorExplainer;
 use EasyAI\LaravelAI\Contracts\AIResponseInterface;
+use EasyAI\LaravelAI\Support\MessageFormatter;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
@@ -25,8 +28,7 @@ class ChatService
         protected ToolRegistry $tools,
         protected SpendGuard $guard,
         protected UsageService $usage,
-    ) {
-    }
+    ) {}
 
     public function resolveProvider(Conversation $conversation, Team $team): array
     {
@@ -57,12 +59,12 @@ class ChatService
     {
         $images = collect($m->attachments ?? [])->where('type', 'image')
             ->map(function ($a) {
-                $disk = \Illuminate\Support\Facades\Storage::disk(config('easywebui.files_disk'));
+                $disk = Storage::disk(config('workspace.files_disk'));
 
                 return $disk->exists($a['path']) ? ['mime' => $a['mime'], 'data' => base64_encode($disk->get($a['path']))] : null;
             })->filter()->values()->all();
 
-        return $images ? \EasyAI\LaravelAI\Support\MessageFormatter::withImages($m->content, $images) : $m->content;
+        return $images ? MessageFormatter::withImages($m->content, $images) : $m->content;
     }
 
     public function reply(Conversation $conversation, User $user, callable $emit): ?Message
@@ -105,18 +107,18 @@ class ChatService
         $lastUser = collect($messages)->last(fn ($m) => $m['role'] === 'user')['content'] ?? '';
         $question = is_array($lastUser) ? collect($lastUser)->where('type', 'text')->pluck('text')->implode(' ') : $lastUser;
 
-        $system = trim(($assistant?->instructions ?? '') . "\n\nToday is " . now()->toFormattedDateString() . '. Reply in the language the user writes in.');
+        $system = trim(($assistant?->instructions ?? '')."\n\nToday is ".now()->toFormattedDateString().'. Reply in the language the user writes in.');
         $citations = [];
         $kbIds = $this->tools->knowledgeBaseIds($conversation, $assistant);
         if ($kbIds && ! in_array('knowledge_search', $assistant?->tools ?? [], true)) {
             try {
-                $citations = $this->rag->search($kbIds, $question, (int) config('easywebui.rag.top_k', 5));
+                $citations = $this->rag->search($kbIds, $question, (int) config('workspace.rag.top_k', 5));
                 if ($citations) {
-                    $system .= "\n\n" . $this->rag->contextBlock($citations);
+                    $system .= "\n\n".$this->rag->contextBlock($citations);
                     $emit(['type' => 'citations', 'citations' => $this->publicCitations($citations)]);
                 }
             } catch (Throwable $e) {
-                $emit(['type' => 'notice', 'message' => 'Searching your files failed: ' . $e->getMessage()]);
+                $emit(['type' => 'notice', 'message' => 'Searching your files failed: '.$e->getMessage()]);
             }
         }
 
@@ -142,7 +144,7 @@ class ChatService
             if ($tools) {
                 $response = $driver->tools($tools)->run(
                     $messages,
-                    (int) config('easywebui.agent.max_steps', 6),
+                    (int) config('workspace.agent.max_steps', 6),
                     function ($call, $result) use (&$toolLog, $emit) {
                         $name = $call->name ?? ($call['name'] ?? 'tool');
                         $toolLog[] = ['name' => $name, 'arguments' => $call->arguments ?? null];
@@ -183,7 +185,8 @@ class ChatService
         } catch (Throwable $e) {
             report($e);
             $message->update(['content' => $buffer, 'status' => 'error']);
-            $emit(['type' => 'error', 'message' => $this->friendlyError($e)]);
+            $explained = ErrorExplainer::explain($e, $provider, $model, $user->isTeamAdmin());
+            $emit(['type' => 'error', 'message' => $explained['message'], 'action' => $explained['action']]);
         }
 
         return $message->fresh();
@@ -201,18 +204,5 @@ class ChatService
     {
         $title = trim(preg_replace('/\s+/u', ' ', mb_substr($firstMessage, 0, 60)));
         $conversation->update(['title' => $title !== '' ? $title : 'New chat']);
-    }
-
-    protected function friendlyError(Throwable $e): string
-    {
-        $msg = $e->getMessage();
-        if (str_contains($msg, 'Connection refused') || str_contains($msg, 'Could not resolve') || str_contains($msg, 'cURL error 7')) {
-            return 'The AI provider could not be reached. If you use Ollama, check that it is running.';
-        }
-        if (str_contains($msg, '401') || str_contains(strtolower($msg), 'api key')) {
-            return 'The AI provider refused the API key. An admin can check it under Admin > Providers.';
-        }
-
-        return 'The AI provider returned an error: ' . mb_substr($msg, 0, 300);
     }
 }

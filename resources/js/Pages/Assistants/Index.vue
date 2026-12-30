@@ -3,7 +3,12 @@ import { ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import { useT } from '../../composables/useT';
-const props = defineProps({ assistants: Array, providers: Array, knowledgeBases: Array, tools: Array, groups: Array, isAdmin: Boolean });
+import { Calculator, Code2, FileText, GraduationCap, Headset, Megaphone, PenLine, Plus, Users } from 'lucide-vue-next';
+const props = defineProps({ assistants: Array, providers: Array, knowledgeBases: Array, tools: Array, groups: Array, isAdmin: Boolean, templates: { type: Array, default: () => [] } });
+const icons = { 'graduation-cap': GraduationCap, 'pen-line': PenLine, users: Users, calculator: Calculator, headset: Headset, code: Code2, megaphone: Megaphone, 'file-text': FileText };
+function addTemplate(tpl) {
+    router.post(route('assistants.template', tpl.key));
+}
 const widgetFor = ref(null);
 const embedHint = 'Add this line just before the closing body tag of your site:';
 const widget = useForm({ enabled: true, origins: [], greeting: '', originsText: '' });
@@ -18,22 +23,23 @@ function saveWidget(enabled) {
 }
 const t = useT();
 const editing = ref(null);
-const blank = { name: '', description: '', instructions: '', provider_id: null, model: '', knowledge_base_ids: [], tools: [], visibility: 'team', group_ids: [] };
+const blank = { name: '', description: '', instructions: '', provider_id: null, model: '', knowledge_base_ids: [], tools: [], visibility: 'team', group_ids: [], starters: [], startersText: '' };
 const form = useForm({ ...blank });
 
 function edit(a) {
     editing.value = a?.id ?? 'new';
-    form.defaults(a ? { ...blank, ...a, knowledge_base_ids: a.knowledge_base_ids || [], tools: a.tools || [], group_ids: a.group_ids || [] } : { ...blank });
+    form.defaults(a ? { ...blank, ...a, knowledge_base_ids: a.knowledge_base_ids || [], tools: a.tools || [], group_ids: a.group_ids || [], startersText: (a.starters || []).join('\n') } : { ...blank });
     form.reset();
 }
 
 function save() {
     const opts = { onSuccess: () => (editing.value = null), preserveScroll: true };
+    form.transform((d) => ({ ...d, starters: d.startersText.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 6) }));
     editing.value === 'new' ? form.post(route('assistants.store'), opts) : form.put(route('assistants.update', editing.value), opts);
 }
 
 function startChat(a) {
-    router.post(route('chat.store'), { assistant_id: a.id });
+    router.visit(route('chat.index', { assistant: a.id }));
 }
 </script>
 
@@ -53,6 +59,7 @@ function startChat(a) {
                 <input v-model="form.description" class="input" :placeholder="t('Short description')" />
             </div>
             <textarea v-model="form.instructions" rows="6" class="input" :placeholder="t('Instructions: who it is, how it answers, what it must never do')" />
+            <textarea v-model="form.startersText" rows="3" class="input" :placeholder="t('Example questions shown on a new chat, one per line (up to 6)')" />
             <div class="grid gap-3 md:grid-cols-3">
                 <select v-model="form.provider_id" class="input">
                     <option :value="null">{{ t('Default provider') }}</option>
@@ -100,6 +107,19 @@ function startChat(a) {
                 <button class="btn btn-ghost" @click="widgetFor = null">{{ t('Cancel') }}</button>
             </div>
         </div>
+
+        <section v-if="templates.length" class="mb-8">
+            <h2 class="mb-1 font-semibold">{{ t('Ready-made assistants') }}</h2>
+            <p class="mb-4 text-sm text-slate-500">{{ t('Add one with a click, then change it as you like.') }}</p>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <button v-for="tpl in templates" :key="tpl.key" class="group flex flex-col rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[color:var(--brand-ring)] hover:shadow-md" @click="addTemplate(tpl)">
+                    <span class="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-[color:var(--brand-soft)] text-brand"><component :is="icons[tpl.icon] || Plus" class="h-5 w-5" /></span>
+                    <span class="font-semibold">{{ t(tpl.name) }}</span>
+                    <span class="mt-1 flex-1 text-sm text-slate-500">{{ t(tpl.description) }}</span>
+                    <span class="mt-3 flex items-center gap-1 text-sm font-medium text-brand"><Plus class="h-4 w-4" />{{ t('Add') }}</span>
+                </button>
+            </div>
+        </section>
 
         <div class="grid gap-3 md:grid-cols-2">
             <div v-for="a in assistants" :key="a.id" class="card">

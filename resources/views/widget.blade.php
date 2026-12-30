@@ -25,7 +25,7 @@
 <small>{{ $brand['name'] }} · AI answers can be wrong</small>
 <script>
 (function () {
-  var key = 'ewu-widget-{{ substr(md5($assistant->widget_token), 0, 8) }}';
+  var key = 'easyit-widget-{{ substr(md5($assistant->widget_token), 0, 8) }}';
   var history = JSON.parse(sessionStorage.getItem(key) || '[]');
   var log = document.getElementById('log'), q = document.getElementById('q'), busy = false;
   function add(role, text) { var d = document.createElement('div'); d.className = 'm ' + (role === 'user' ? 'u' : 'a'); d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }

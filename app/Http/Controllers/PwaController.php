@@ -29,7 +29,7 @@ class PwaController extends Controller
     {
         $brand = Brand::for(auth()->user()?->currentTeam);
         $letter = htmlspecialchars(mb_strtoupper(mb_substr($brand['name'], 0, 1)), ENT_XML1);
-        $color = preg_match('/^#[0-9a-fA-F]{6}$/', $brand['primary_color']) ? $brand['primary_color'] : '#2563eb';
+        $color = preg_match('/^#[0-9a-fA-F]{6}$/', $brand['primary_color']) ? $brand['primary_color'] : '#4f46e5';
         $svg = <<<SVG
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="{$color}"/><text x="256" y="340" font-size="280" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#fff">{$letter}</text></svg>
 SVG;

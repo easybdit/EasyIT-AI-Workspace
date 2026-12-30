@@ -47,9 +47,9 @@ class McpController extends Controller
                 'inputSchema' => $t['inputSchema'] ?? ['type' => 'object', 'properties' => (object) []],
             ], $tools)]);
 
-            return back()->with('success', count($tools) . ' tools found.');
+            return back()->with('success', count($tools).' tools found.');
         } catch (Throwable $e) {
-            return back()->with('error', 'Could not reach the MCP server: ' . mb_substr($e->getMessage(), 0, 300));
+            return back()->with('error', 'Could not reach the MCP server: '.mb_substr($e->getMessage(), 0, 300));
         }
     }
 

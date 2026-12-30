@@ -13,9 +13,7 @@ class IndexDocument implements ShouldQueue
 
     public int $timeout = 900;
 
-    public function __construct(public int $documentId)
-    {
-    }
+    public function __construct(public int $documentId) {}
 
     public function handle(RagService $rag): void
     {

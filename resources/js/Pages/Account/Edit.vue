@@ -40,6 +40,18 @@ async function confirm2fa() {
     <AppLayout :title="t('Account')">
         <h1 class="mb-6 text-2xl font-semibold">{{ t('Account') }}</h1>
 
+        <section v-if="page.props.usage" class="card mb-6">
+            <h2 class="mb-3 font-semibold">{{ t('Your AI use this month') }}</h2>
+            <div class="flex items-baseline gap-2"><span class="text-3xl font-semibold tabular-nums">${{ page.props.usage.spent }}</span>
+                <span v-if="page.props.usage.limit" class="text-sm text-slate-500">{{ t('of your') }} ${{ page.props.usage.limit }} {{ t('monthly limit') }}</span>
+                <span v-else class="text-sm text-slate-500">{{ t('No monthly limit is set for you.') }}</span>
+            </div>
+            <div v-if="page.props.usage.limit" class="mt-3 h-2 overflow-hidden rounded-full bg-[color:var(--surface-3)]">
+                <div class="h-full rounded-full" :class="page.props.usage.percent >= 90 ? 'bg-red-500' : page.props.usage.percent >= 70 ? 'bg-amber-500' : 'bg-brand'" :style="{ width: `${page.props.usage.percent}%` }" />
+            </div>
+            <p class="mt-2 text-xs text-slate-500">{{ t('Free local models (Ollama) cost nothing and are not counted.') }}</p>
+        </section>
+
         <section class="card mb-6">
             <h2 class="mb-2 font-semibold">{{ t('Two-factor sign-in') }}</h2>
             <p v-if="page.props.auth.user.two_factor" class="text-sm text-green-700">{{ t('Two-factor sign-in is on.') }}</p>

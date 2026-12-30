@@ -16,16 +16,23 @@ function enhance() {
     root.value?.querySelectorAll('pre code:not(.hljs)').forEach((el) => {
         hljs.highlightElement(el);
         const pre = el.parentElement;
-        if (pre.querySelector('.copy-btn')) return;
+        if (pre.querySelector('.code-head')) return;
+        const lang = [...el.classList].find((c) => c.startsWith('language-'))?.slice(9) || el.result?.language || 'code';
+        const head = document.createElement('div');
+        head.className = 'code-head';
+        const label = document.createElement('span');
+        label.textContent = lang;
         const btn = document.createElement('button');
-        btn.className = 'copy-btn absolute right-2 top-2 rounded bg-slate-700 px-2 py-0.5 text-xs text-white';
+        btn.type = 'button';
+        btn.className = 'copy-btn';
         btn.textContent = 'Copy';
         btn.onclick = () => {
-            navigator.clipboard.writeText(el.innerText);
-            btn.textContent = '✓';
-            setTimeout(() => (btn.textContent = 'Copy'), 1200);
+            navigator.clipboard?.writeText(el.innerText);
+            btn.textContent = 'Copied';
+            setTimeout(() => (btn.textContent = 'Copy'), 1400);
         };
-        pre.appendChild(btn);
+        head.append(label, btn);
+        pre.prepend(head);
     });
 }
 onMounted(enhance);

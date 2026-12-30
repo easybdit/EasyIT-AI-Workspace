@@ -1,17 +1,19 @@
 <script setup>
+import { CheckCircle2, Cloud, Cpu, MemoryStick } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import AdminTabs from '../../Layouts/AdminTabs.vue';
 import { useT } from '../../composables/useT';
-const props = defineProps({ ollama: Object, starterModels: Array, hasProviders: Boolean });
+const props = defineProps({ ollama: Object, starterModels: Array, hasProviders: Boolean, hardware: { type: Object, default: () => ({}) } });
 const t = useT();
 const choice = ref(props.ollama ? 'ollama' : 'cloud');
 const local = useForm({
     url: props.ollama?.url || 'http://127.0.0.1:11434',
-    model: props.ollama?.models?.[0] || 'llama3.2:3b',
+    model: props.ollama?.models?.find((m) => !/embed|bge/.test(m)) || props.starterModels.find((m) => m.recommended && !m.embedding)?.name || 'llama3.2:3b',
     installed: props.ollama?.models || [],
-    pull: props.ollama?.models?.length ? (props.ollama.models.includes('nomic-embed-text') ? [] : ['nomic-embed-text']) : ['llama3.2:3b', 'nomic-embed-text'],
+    // Install the recommended models that are not on the computer yet.
+    pull: props.starterModels.filter((m) => m.recommended && !(props.ollama?.models || []).some((x) => x === m.name || x === `${m.name}:latest`)).map((m) => m.name),
 });
 const cloud = useForm({ driver: 'openai', api_key: '', model: '' });
 </script>
@@ -21,13 +23,18 @@ const cloud = useForm({ driver: 'openai', api_key: '', model: '' });
         <AdminTabs />
         <h1 class="mb-1 text-2xl font-semibold">{{ t('Connect your first AI model') }}</h1>
         <p class="mb-6 text-sm text-slate-500">{{ hasProviders ? t('You can add more providers at any time.') : t('Pick one. You can add more later under Providers.') }}</p>
-        <div class="mb-4 flex gap-2">
-            <button class="btn" :class="choice === 'ollama' ? 'btn-primary' : 'btn-ghost'" @click="choice = 'ollama'">{{ t('Free, on this computer (Ollama)') }}</button>
-            <button class="btn" :class="choice === 'cloud' ? 'btn-primary' : 'btn-ghost'" @click="choice = 'cloud'">{{ t('Cloud AI with my API key') }}</button>
+        <div class="mb-5 grid gap-3 sm:grid-cols-2">
+            <button v-for="[key, icon, label, note] in [['ollama', Cpu, 'Free, on this computer (Ollama)', 'Private and free. Needs a good computer.'], ['cloud', Cloud, 'Cloud AI with my API key', 'Fastest answers. The provider bills your key.']]" :key="key"
+                class="flex items-start gap-3 rounded-2xl border p-4 text-left transition-all"
+                :class="choice === key ? 'border-[color:var(--brand)] bg-[color:var(--brand-soft)] shadow-[0_0_0_3px_var(--brand-ring)]' : 'border-[color:var(--border)] bg-[color:var(--surface)] hover:border-[color:var(--border-strong)]'"
+                @click="choice = key">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl" :class="choice === key ? 'bg-brand text-white' : 'bg-[color:var(--surface-2)] text-slate-500'"><component :is="icon" class="h-5 w-5" /></span>
+                <span><span class="block font-semibold">{{ t(label) }}</span><span class="mt-0.5 block text-sm text-slate-500">{{ t(note) }}</span></span>
+            </button>
         </div>
 
         <form v-if="choice === 'ollama'" class="card space-y-3" @submit.prevent="local.post(route('admin.setup.ollama'))">
-            <p v-if="ollama" class="text-sm text-green-700">✓ {{ t('Ollama found at') }} {{ ollama.url }} {{ t('with') }} {{ ollama.models.length }} {{ t('models') }}.</p>
+            <p v-if="ollama" class="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400"><CheckCircle2 class="h-4 w-4" />{{ t('Ollama found at') }} {{ ollama.url }} {{ t('with') }} {{ ollama.models.length }} {{ t('models') }}.</p>
             <div v-else class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
                 {{ t('Ollama was not found. Install it from ollama.com on Windows, Mac or Linux, start it, then reload this page. Or enter its address below if it runs on another machine.') }}
             </div>
@@ -36,10 +43,19 @@ const cloud = useForm({ driver: 'openai', api_key: '', model: '' });
                 <select v-if="ollama?.models?.length" v-model="local.model" class="input mt-1"><option v-for="m in ollama.models" :key="m" :value="m">{{ m }}</option></select>
                 <input v-else v-model="local.model" class="input mt-1" />
             </label>
-            <fieldset>
-                <legend class="mb-1 text-sm font-semibold">{{ t('Download these models in the background') }}</legend>
-                <label v-for="m in starterModels" :key="m.name" class="flex items-center gap-2 text-sm">
-                    <input type="checkbox" :value="m.name" v-model="local.pull" /> <b>{{ m.name }}</b> · {{ m.size }} · {{ t(m.note) }}
+            <p v-if="hardware.ram_gb" class="flex items-center gap-2 text-sm text-slate-500"><MemoryStick class="h-4 w-4" />{{ t('This computer') }}: {{ hardware.ram_gb }} GB RAM · {{ hardware.gpu?.name || t('no GPU found') }}</p>
+            <fieldset class="space-y-2">
+                <legend class="mb-2 text-sm font-semibold">{{ t('Install these models in the background') }}</legend>
+                <label v-for="m in starterModels" :key="m.name" class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition-colors"
+                    :class="local.pull.includes(m.name) ? 'border-[color:var(--brand-ring)] bg-[color:var(--brand-soft)]' : 'border-[color:var(--border)] hover:bg-[color:var(--surface-2)]'">
+                    <input type="checkbox" :value="m.name" v-model="local.pull" class="mt-0.5 h-4 w-4" />
+                    <span class="min-w-0 flex-1">
+                        <span class="flex flex-wrap items-center gap-2"><b class="font-mono">{{ m.name }}</b><span class="text-slate-500">{{ m.size }}</span>
+                            <span v-if="m.recommended" class="chip !border-transparent !bg-[color:var(--brand-soft)] !text-[color:var(--brand)]">{{ t('Recommended for this computer') }}</span>
+                            <span v-if="m.fit === 'too_big'" class="chip !text-red-600">{{ t('Too big for this computer') }}</span>
+                        </span>
+                        <span class="mt-0.5 block text-slate-500">{{ t(m.note) }}</span>
+                    </span>
                 </label>
             </fieldset>
             <button class="btn btn-primary" :disabled="local.processing">{{ t('Save and start chatting') }}</button>

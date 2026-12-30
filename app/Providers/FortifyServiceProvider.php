@@ -6,14 +6,17 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
+use App\Models\Team;
+use App\Models\TeamInvite;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Inertia\Inertia;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
-use Inertia\Inertia;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -30,8 +33,18 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Fortify::loginView(fn () => Inertia::render('Auth/Login', ['canRegister' => config('easywebui.allow_registration') || \App\Models\User::count() === 0]));
-        Fortify::registerView(fn () => Inertia::render('Auth/Register', ['firstUser' => \App\Models\User::count() === 0, 'mode' => config('easywebui.mode')]));
+        Fortify::loginView(fn () => Inertia::render('Auth/Login', ['canRegister' => config('workspace.allow_registration') || User::count() === 0]));
+        Fortify::registerView(function ($request) {
+            $invite = $request->query('invite') ? TeamInvite::withoutGlobalScopes()->where('token', (string) $request->query('invite'))->with('team')->first() : null;
+
+            return Inertia::render('Auth/Register', [
+                'firstUser' => User::count() === 0,
+                'mode' => config('workspace.mode'),
+                'invite' => $invite ? ['token' => $invite->token, 'team' => $invite->team->name, 'usable' => $invite->isUsable()] : null,
+                'needsApproval' => ! $invite && User::count() > 0 && config('workspace.mode') === 'selfhosted'
+                    && (bool) Team::orderBy('id')->first()?->setting('signup.require_approval'),
+            ]);
+        });
         Fortify::requestPasswordResetLinkView(fn () => Inertia::render('Auth/ForgotPassword'));
         Fortify::resetPasswordView(fn ($request) => Inertia::render('Auth/ResetPassword', ['token' => $request->route('token'), 'email' => $request->email]));
         Fortify::twoFactorChallengeView(fn () => Inertia::render('Auth/TwoFactorChallenge'));

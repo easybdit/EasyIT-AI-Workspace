@@ -11,18 +11,18 @@ class Provider extends Model
 
     public const DRIVERS = ['ollama', 'openai', 'anthropic', 'gemini', 'deepseek', 'groq', 'together', 'custom'];
 
-    protected $fillable = ['team_id', 'name', 'driver', 'url', 'api_key', 'default_model', 'models', 'embedding_model', 'enabled'];
+    protected $fillable = ['team_id', 'name', 'driver', 'url', 'api_key', 'default_model', 'models', 'embedding_model', 'options', 'enabled'];
 
     protected $hidden = ['api_key'];
 
     protected function casts(): array
     {
-        return ['api_key' => 'encrypted', 'models' => 'array', 'enabled' => 'boolean'];
+        return ['api_key' => 'encrypted', 'models' => 'array', 'options' => 'array', 'enabled' => 'boolean'];
     }
 
     public function maskedKey(): ?string
     {
-        return $this->api_key ? '••••' . substr($this->api_key, -4) : null;
+        return $this->api_key ? '••••'.substr($this->api_key, -4) : null;
     }
 
     public function modelList(): array

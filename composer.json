@@ -1,9 +1,12 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "easybdit/easyit-ai-workspace",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "EasyIT AI Workspace: self-hosted, white-label AI chat for teams. Laravel + Vue, works with Ollama, OpenAI, Claude, Gemini and more.",
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.3",
@@ -39,11 +42,11 @@
     },
     "scripts": {
         "setup": [
-            "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-            "@php artisan key:generate",
+            "@php artisan key:generate --ansi --no-interaction",
+            "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
             "@php artisan migrate --force",
-            "npm install --ignore-scripts",
+            "npm install --no-audit --no-fund",
             "npm run build"
         ],
         "dev": [
@@ -71,6 +74,10 @@
         ],
         "pre-package-uninstall": [
             "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ],
+        "start": [
+            "Composer\\Config::disableProcessTimeout",
+            "npx concurrently -c \"#93c5fd,#c4b5fd\" \"php artisan serve --port=8000\" \"php artisan queue:listen --tries=1\" --names=web,queue"
         ]
     },
     "extra": {

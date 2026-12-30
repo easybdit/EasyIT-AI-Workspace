@@ -20,7 +20,7 @@ class Team extends Model
         'brand' => [
             'name' => null,
             'logo_path' => null,
-            'primary_color' => '#2563eb',
+            'primary_color' => '#4f46e5',
             'login_text' => null,
             'footer_text' => null,
         ],
@@ -34,6 +34,9 @@ class Team extends Model
             'store_message_text' => true,
         ],
         'models_by_role' => [],
+        'signup' => [
+            'require_approval' => false,
+        ],
     ];
 
     public function setting(string $key, mixed $default = null): mixed

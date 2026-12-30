@@ -3,16 +3,19 @@
 return [
     // The product name shown everywhere. Each team can override it on the
     // Branding page (white-label), so this is only the default.
-    'name' => env('EWU_NAME', env('APP_NAME', 'EasyIT AI Workspace')),
+    'name' => env('EASYIT_NAME', env('APP_NAME', 'EasyIT AI Workspace')),
 
     // 'selfhosted': one organisation, sign-up by invite only.
     // 'saas': anyone can sign up and gets their own team (tenant).
-    'mode' => env('EWU_MODE', 'selfhosted'),
+    'mode' => env('EASYIT_MODE', 'selfhosted'),
 
-    'allow_registration' => (bool) env('EWU_ALLOW_REGISTRATION', true),
+    // Where Ollama runs, if it is not on this computer. The setup page also tries the usual addresses.
+    'ollama_url' => env('OLLAMA_URL'),
 
-    'files_disk' => env('EWU_FILES_DISK', 'local'),
-    'max_upload_kb' => (int) env('EWU_MAX_UPLOAD_KB', 20480),
+    'allow_registration' => (bool) env('EASYIT_ALLOW_REGISTRATION', true),
+
+    'files_disk' => env('EASYIT_FILES_DISK', 'local'),
+    'max_upload_kb' => (int) env('EASYIT_MAX_UPLOAD_KB', 20480),
 
     'rag' => [
         'chunk_words' => 350,

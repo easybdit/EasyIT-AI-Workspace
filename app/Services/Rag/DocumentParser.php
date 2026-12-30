@@ -106,7 +106,7 @@ class DocumentParser
             if ($xml === false) {
                 continue;
             }
-            $xml = preg_replace('#</' . $paragraphTag . '>#', "\n", $xml);
+            $xml = preg_replace('#</'.$paragraphTag.'>#', "\n", $xml);
             $xml = preg_replace('#<w:tab/>#', ' ', $xml);
             $out[] = html_entity_decode(strip_tags($xml));
         }

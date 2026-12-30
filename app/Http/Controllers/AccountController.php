@@ -21,7 +21,7 @@ class AccountController extends Controller
 
     public function locale(Request $request)
     {
-        $data = $request->validate(['locale' => ['required', Rule::in(array_keys(config('easywebui.locales')))]]);
+        $data = $request->validate(['locale' => ['required', Rule::in(array_keys(config('workspace.locales')))]]);
         $request->user()->update($data);
 
         return back();

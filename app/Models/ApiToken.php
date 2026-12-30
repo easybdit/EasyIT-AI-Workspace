@@ -26,7 +26,7 @@ class ApiToken extends Model
     /** Creates a token and returns [model, plain text]. The plain text is shown once and never stored. */
     public static function issue(User $user, string $name): array
     {
-        $plain = 'ewu_' . Str::random(40);
+        $plain = 'easyit_'.Str::random(40);
         $token = static::create([
             'team_id' => $user->current_team_id,
             'user_id' => $user->id,

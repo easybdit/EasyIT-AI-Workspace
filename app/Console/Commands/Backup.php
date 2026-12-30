@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\Schema;
 use ZipArchive;
 
 /**
- * php artisan ewu:backup
+ * php artisan easyit:backup
  * Writes one zip with every table as JSON plus uploaded files. Works the same
  * on SQLite and MySQL, on Windows, Linux and Mac, with no mysqldump needed.
  */
 class Backup extends Command
 {
-    protected $signature = 'ewu:backup {--path= : Folder for the zip (default storage/app/backups)} {--keep=7 : How many backups to keep}';
+    protected $signature = 'easyit:backup {--path= : Folder for the zip (default storage/app/backups)} {--keep=7 : How many backups to keep}';
 
     protected $description = 'Back up the database and uploaded files to one zip file';
 
@@ -24,7 +24,7 @@ class Backup extends Command
         if (! is_dir($dir)) {
             mkdir($dir, 0750, true);
         }
-        $file = $dir . DIRECTORY_SEPARATOR . 'backup-' . now()->format('Y-m-d-His') . '.zip';
+        $file = $dir.DIRECTORY_SEPARATOR.'backup-'.now()->format('Y-m-d-His-v').'.zip';
         $zip = new ZipArchive;
         if ($zip->open($file, ZipArchive::CREATE) !== true) {
             $this->error("Cannot write {$file}");
@@ -51,14 +51,14 @@ class Backup extends Command
             $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
             foreach ($it as $f) {
                 if ($f->isFile() && ! str_contains($f->getPathname(), 'backups')) {
-                    $zip->addFile($f->getPathname(), 'files/' . $base . '/' . str_replace('\\', '/', substr($f->getPathname(), strlen($root) + 1)));
+                    $zip->addFile($f->getPathname(), 'files/'.$base.'/'.str_replace('\\', '/', substr($f->getPathname(), strlen($root) + 1)));
                 }
             }
         }
-        $zip->addFromString('README.txt', "EasyIT AI Workspace backup made " . now()->toDateTimeString() . ".\nKeep APP_KEY from your .env with it: API keys in the database are encrypted with that key.\n");
+        $zip->addFromString('README.txt', 'EasyIT AI Workspace backup made '.now()->toDateTimeString().".\nKeep APP_KEY from your .env with it: API keys in the database are encrypted with that key.\n");
         $zip->close();
 
-        $all = glob($dir . DIRECTORY_SEPARATOR . 'backup-*.zip');
+        $all = glob($dir.DIRECTORY_SEPARATOR.'backup-*.zip');
         sort($all);
         foreach (array_slice($all, 0, max(0, count($all) - (int) $this->option('keep'))) as $old) {
             unlink($old);

@@ -3,12 +3,14 @@
 namespace App\Actions\Fortify;
 
 use App\Models\Team;
+use App\Models\TeamInvite;
 use App\Models\User;
 use App\Support\Teams;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
@@ -18,7 +20,11 @@ class CreateNewUser implements CreatesNewUsers
     public function create(array $input): User
     {
         $firstUser = User::count() === 0;
-        abort_unless($firstUser || config('easywebui.allow_registration'), 403, 'Sign-up is closed. Ask an admin for an account.');
+        $invite = ! empty($input['invite']) ? TeamInvite::withoutGlobalScopes()->where('token', (string) $input['invite'])->first() : null;
+        if (! empty($input['invite']) && (! $invite || ! $invite->isUsable())) {
+            throw ValidationException::withMessages(['email' => 'This invite link has expired or was used up. Ask for a new one.']);
+        }
+        abort_unless($firstUser || $invite || config('workspace.allow_registration'), 403, 'Sign-up is closed. Ask an admin for an account.');
 
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
@@ -27,7 +33,7 @@ class CreateNewUser implements CreatesNewUsers
             'team_name' => ['nullable', 'string', 'max:120'],
         ])->validate();
 
-        return DB::transaction(function () use ($input, $firstUser) {
+        return DB::transaction(function () use ($input, $firstUser, $invite) {
             $user = User::create([
                 'name' => $input['name'],
                 'email' => $input['email'],
@@ -36,9 +42,15 @@ class CreateNewUser implements CreatesNewUsers
 
             // SaaS: every sign-up gets its own team (tenant).
             // Self-hosted: the first person owns the organisation, later sign-ups join it as members.
-            $orgTeam = config('easywebui.mode') === 'selfhosted' ? Team::orderBy('id')->first() : null;
-            if ($orgTeam && ! $firstUser) {
-                $orgTeam->users()->attach($user->id, ['role' => 'member']);
+            // An invite link puts the person straight into that team with the invite's role.
+            // Without one, self-hosted sign-ups may wait for an admin's approval.
+            $orgTeam = config('workspace.mode') === 'selfhosted' ? Team::orderBy('id')->first() : null;
+            if ($invite) {
+                $team = $invite->team;
+                $team->users()->attach($user->id, ['role' => $invite->role]);
+                $invite->increment('uses');
+            } elseif ($orgTeam && ! $firstUser) {
+                $orgTeam->users()->attach($user->id, ['role' => $orgTeam->setting('signup.require_approval') ? 'pending' : 'member']);
                 $team = $orgTeam;
             } else {
                 $team = Teams::createFor($user, $input['team_name'] ?? null);

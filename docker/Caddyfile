@@ -1,0 +1,15 @@
+{
+	frankenphp
+	admin off
+}
+
+{$SERVER_NAME::8080} {
+	root * /app/public
+	encode zstd gzip
+	# Chat replies stream as server-sent events: send each piece at once.
+	@sse header Accept text/event-stream
+	header @sse X-Accel-Buffering no
+	php_server {
+		flush_interval -1
+	}
+}

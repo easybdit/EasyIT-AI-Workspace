@@ -1,4 +1,16 @@
-// Brand colour comes from the team's white-label settings at runtime
-// (see Layouts/AppLayout.vue), so only fallbacks live here.
+// Design tokens. The brand colour comes from the team's white-label
+// settings at runtime (see Layouts/AppLayout.vue), so only a fallback lives here.
+$brand-fallback: #4f46e5;
+$accent-mix: #a855f7; // blended with the brand for gradients
+
+$radius-sm: 0.5rem;
 $radius: 0.75rem;
-$brand-fallback: #2563eb;
+$radius-lg: 1rem;
+$radius-xl: 1.5rem;
+
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+$speed: 0.18s;
+
+$shadow-sm: 0 1px 2px rgb(15 15 30 / 0.05);
+$shadow: 0 1px 2px rgb(15 15 30 / 0.04), 0 4px 16px -4px rgb(15 15 30 / 0.08);
+$shadow-lg: 0 2px 4px rgb(15 15 30 / 0.04), 0 16px 40px -12px rgb(15 15 30 / 0.18);

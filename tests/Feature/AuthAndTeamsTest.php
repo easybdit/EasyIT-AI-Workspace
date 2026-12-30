@@ -28,7 +28,7 @@ class AuthAndTeamsTest extends TestCase
 
     public function test_saas_mode_gives_each_sign_up_its_own_team(): void
     {
-        config(['easywebui.mode' => 'saas']);
+        config(['workspace.mode' => 'saas']);
         $this->post('/register', ['name' => 'A', 'email' => 'a@x.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123']);
         auth()->logout();
         $this->post('/register', ['name' => 'B', 'email' => 'b@x.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123']);
@@ -38,7 +38,7 @@ class AuthAndTeamsTest extends TestCase
     public function test_registration_can_be_closed_after_the_first_user(): void
     {
         $this->owner();
-        config(['easywebui.allow_registration' => false]);
+        config(['workspace.allow_registration' => false]);
         $this->post('/register', ['name' => 'X', 'email' => 'x@x.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123'])->assertForbidden();
     }
 

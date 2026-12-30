@@ -6,5 +6,31 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --font-sans: 'Instrument Sans', 'Noto Sans Bengali', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Inter Variable', 'Noto Sans Bengali Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+    /* Refined neutrals: every slate-* class in the app uses this softer, warmer grey. */
+    --color-slate-50: oklch(0.985 0.002 270);
+    --color-slate-100: oklch(0.967 0.003 270);
+    --color-slate-200: oklch(0.92 0.005 270);
+    --color-slate-300: oklch(0.87 0.007 270);
+    --color-slate-400: oklch(0.71 0.012 270);
+    --color-slate-500: oklch(0.56 0.014 270);
+    --color-slate-600: oklch(0.45 0.014 270);
+    --color-slate-700: oklch(0.37 0.013 270);
+    --color-slate-800: oklch(0.27 0.01 270);
+    --color-slate-900: oklch(0.21 0.008 270);
+    --color-slate-950: oklch(0.15 0.006 270);
+
+    --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-fade-in: fade-in 0.2s ease-out both;
+
+    @keyframes fade-up {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: none; }
+    }
+    @keyframes fade-in {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
 }

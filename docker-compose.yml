@@ -1,0 +1,72 @@
+# For one computer the single docker run command in the README is easier.
+# This file is for teams: MySQL and separate worker containers.
+# Start:   cp .env.docker .env   (set DB_PASSWORD; APP_KEY is made on first start)   then   docker compose up -d
+# Open:    http://localhost:8080
+# Local AI: Ollama runs best installed directly on the machine (on a Mac, Docker
+#           cannot use the Apple GPU). Or start the bundled one: docker compose --profile ollama up -d
+
+x-app: &app
+  build: .
+  image: easyit-ai-workspace:latest
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - storage:/app/storage
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment: &app-env
+    EASYIT_ALL_IN_ONE: "false"
+    RUN_MIGRATIONS: "false"
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+services:
+  app:
+    <<: *app
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+  queue:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--sleep=2", "--tries=3", "--timeout=3700"]
+
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-easyit_ai}
+      MYSQL_USER: ${DB_USERNAME:-easyit}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    # For an NVIDIA GPU on Linux, uncomment:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+volumes:
+  storage:
+  mysql:
+  ollama:

@@ -18,7 +18,7 @@ trait BelongsToTeam
         static::addGlobalScope('team', function (Builder $builder) {
             $teamId = auth()->user()?->current_team_id;
             if ($teamId !== null) {
-                $builder->where($builder->getModel()->getTable() . '.team_id', $teamId);
+                $builder->where($builder->getModel()->getTable().'.team_id', $teamId);
             }
         });
 

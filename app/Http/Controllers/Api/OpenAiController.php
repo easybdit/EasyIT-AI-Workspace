@@ -79,13 +79,13 @@ class OpenAiController extends Controller
             $driver->maxTokens((int) $data['max_tokens']);
         }
 
-        $id = 'chatcmpl-' . Str::random(24);
+        $id = 'chatcmpl-'.Str::random(24);
         $created = time();
 
         if (! empty($data['stream'])) {
             return response()->stream(function () use ($driver, $messages, $id, $created, $data, $usage, $team, $user) {
                 $send = function (array $payload) {
-                    echo 'data: ' . json_encode($payload, JSON_UNESCAPED_UNICODE) . "\n\n";
+                    echo 'data: '.json_encode($payload, JSON_UNESCAPED_UNICODE)."\n\n";
                     if (ob_get_level() > 0) {
                         @ob_flush();
                     }
@@ -116,7 +116,7 @@ class OpenAiController extends Controller
         } catch (Throwable $e) {
             report($e);
 
-            return $this->error('The provider returned an error: ' . mb_substr($e->getMessage(), 0, 300), 502, 'provider_error');
+            return $this->error('The provider returned an error: '.mb_substr($e->getMessage(), 0, 300), 502, 'provider_error');
         }
         $usage->record($team->id, $user->id, $response, 'api');
 

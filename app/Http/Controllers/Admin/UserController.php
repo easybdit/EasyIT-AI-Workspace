@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\TeamInvite;
 use App\Models\User;
 use App\Services\SpendGuard;
 use Illuminate\Http\Request;
@@ -24,7 +25,44 @@ class UserController extends Controller
                 'monthly_limit_usd' => $u->monthly_limit_usd, 'month_spend' => round($guard->monthSpend($team, $u), 4),
             ]),
             'roles' => User::ROLES,
+            'invites' => TeamInvite::latest()->get()->map(fn (TeamInvite $i) => [
+                'id' => $i->id, 'url' => route('join', $i->token), 'role' => $i->role, 'uses' => $i->uses,
+                'max_uses' => $i->max_uses, 'expires_at' => $i->expires_at?->toDateString(), 'usable' => $i->isUsable(),
+            ]),
+            'requireApproval' => (bool) $team->setting('signup.require_approval'),
         ]);
+    }
+
+    public function storeInvite(Request $request)
+    {
+        $data = $request->validate([
+            'role' => ['required', Rule::in(['admin', 'member', 'viewer'])],
+            'days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'max_uses' => ['nullable', 'integer', 'min:1', 'max:10000'],
+        ]);
+        abort_if($data['role'] === 'admin' && $request->user()->roleIn() !== 'owner', 403, 'Only an owner can invite admins.');
+        $invite = TeamInvite::issue($request->user()->currentTeam, $request->user(), $data['role'], $data['days'] ?? null, $data['max_uses'] ?? null);
+        AuditLog::record('invite.created', $data['role']);
+
+        return back()->with('success', 'Invite link ready: '.route('join', $invite->token));
+    }
+
+    public function destroyInvite(TeamInvite $invite)
+    {
+        $invite->delete();
+        AuditLog::record('invite.revoked');
+
+        return back()->with('success', 'Invite link turned off.');
+    }
+
+    public function approve(Request $request, User $user)
+    {
+        $team = $request->user()->currentTeam;
+        abort_unless($team->users()->where('users.id', $user->id)->wherePivot('role', 'pending')->exists(), 404);
+        $team->users()->updateExistingPivot($user->id, ['role' => 'member']);
+        AuditLog::record('member.approved', $user->email);
+
+        return back()->with('success', "{$user->name} can use the workspace now.");
     }
 
     public function store(Request $request)

@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import AdminTabs from '../../Layouts/AdminTabs.vue';
 import { useT } from '../../composables/useT';
@@ -73,6 +73,7 @@ async function test(p) {
                         <div class="text-xs text-slate-500">{{ p.default_model }} <span v-if="p.models.length">+ {{ p.models.length }}</span> · {{ p.key || t('no key') }}</div>
                     </div>
                     <div class="flex gap-2 text-sm">
+                        <Link v-if="p.driver === 'ollama'" :href="route('admin.ollama.show', p.id)" class="btn btn-primary !py-1">{{ t('Manage models') }}</Link>
                         <button class="btn btn-ghost !py-1" @click="test(p)">{{ tests[p.id]?.running ? t('Testing…') : t('Test') }}</button>
                         <button class="btn btn-ghost !py-1" @click="edit(p)">{{ t('Edit') }}</button>
                         <button class="btn btn-ghost !py-1 text-red-600" @click="confirm(t('Delete this provider?')) && router.delete(route('admin.providers.destroy', p.id))">{{ t('Delete') }}</button>

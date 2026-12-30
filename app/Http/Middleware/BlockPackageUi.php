@@ -6,7 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 
 /**
- * easybdit/laraveleasyai ships its own demo chat UI at /ai-chat. Easy Web UI
+ * easybdit/laraveleasyai ships its own demo chat UI at /ai-chat. EasyIT AI Workspace
  * has its own interface, so those routes are switched off here to keep the
  * attack surface small and the branding consistent.
  */

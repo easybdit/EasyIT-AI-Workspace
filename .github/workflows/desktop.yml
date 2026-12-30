@@ -1,0 +1,39 @@
+# Builds the desktop installers on each system. Run it by hand from the Actions tab.
+# Unsigned builds work but Windows and macOS show a warning; add signing secrets later.
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+          - os: macos-latest
+            target: mac
+          - os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, gd, fileinfo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: composer install --no-interaction --prefer-dist
+      - run: npm ci --no-audit --no-fund && npm run build
+      - run: php -r "copy('.env.example', '.env');"
+      - run: php artisan key:generate
+      - run: php artisan native:install --force --no-interaction
+      - run: php artisan native:build ${{ matrix.target }} --no-interaction
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easyit-ai-workspace-${{ matrix.target }}
+          path: nativephp/electron/dist/*

@@ -19,8 +19,14 @@ class EnsureTeam
                 $user->forceFill(['current_team_id' => $team->id])->save();
                 $user->load('teams');
             }
-            if ($user->locale && array_key_exists($user->locale, config('easywebui.locales'))) {
+            if ($user->locale && array_key_exists($user->locale, config('workspace.locales'))) {
                 app()->setLocale($user->locale);
+            }
+            // People waiting for an admin's approval see only the waiting page.
+            if ($user->roleIn() === 'pending' && ! $request->routeIs('logout', 'join', 'pending', 'account.locale')) {
+                abort_if($request->expectsJson(), 403, 'Your account is waiting for an admin to approve it.');
+
+                return redirect()->route('pending');
             }
         }
 
