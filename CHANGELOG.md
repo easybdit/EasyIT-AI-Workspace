@@ -6,7 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Desktop app for Windows, macOS and Linux** (NativePHP): the Desktop builds workflow now runs on
+  version tags as well as by hand, builds `EasyIT AI Workspace-<version>-setup.exe`, a macOS `.dmg`
+  and Linux `.AppImage` and `.deb`, and attaches them to the GitHub release.
+- App icon (also the browser tab icon, which was empty), an app menu (with links to the guide, problem reports and Ollama), and developer
+  tools turned off in the desktop app.
+
 ### Changed
+- Desktop app: the background worker may now run for up to an hour, so model downloads and file
+  indexing finish; the auto-updater is off until updates are published; test and server files are
+  left out of the installer.
 - README rewritten as a step-by-step guide: install with or without Docker, Docker Desktop and
   WSL on Windows, first run, connecting models, update, stop and uninstall, backups,
   troubleshooting, and a Bangla quick start.

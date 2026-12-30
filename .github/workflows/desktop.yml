@@ -1,39 +1,124 @@
-# Builds the desktop installers on each system. Run it by hand from the Actions tab.
-# Unsigned builds work but Windows and macOS show a warning; add signing secrets later.
+# Builds the desktop app with NativePHP:
+#   Windows: "EasyIT AI Workspace-<version>-setup.exe"
+#   macOS (Apple Silicon): .dmg      Linux: .AppImage and .deb
+# Runs by hand (Actions > Desktop builds > Run workflow) and on version tags (v0.1.4 ...),
+# where the installers are also attached to the GitHub release.
+#
+# The builds are not code-signed yet, so Windows shows "Windows protected your PC"
+# (More info > Run anyway) and macOS asks to allow the app in Privacy & Security.
+# To sign later, add these repository secrets and uncomment the lines marked SIGNING below:
+#   Windows (Azure Trusted Signing): AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
+#     NATIVEPHP_AZURE_PUBLISHER_NAME, NATIVEPHP_AZURE_ENDPOINT,
+#     NATIVEPHP_AZURE_CERTIFICATE_PROFILE_NAME, NATIVEPHP_AZURE_CODE_SIGNING_ACCOUNT_NAME
+#   macOS: CSC_LINK, CSC_KEY_PASSWORD, NATIVEPHP_APPLE_ID, NATIVEPHP_APPLE_ID_PASS, NATIVEPHP_APPLE_TEAM_ID
 name: Desktop builds
 
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build:
+    name: ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             target: win
+            arch: x64
           - os: macos-latest
             target: mac
+            arch: arm64
           - os: ubuntu-latest
             target: linux
+            arch: x64
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Unsigned builds: do not look for a signing certificate.
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # SIGNING (Windows):
+      # AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      # AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      # AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      # NATIVEPHP_AZURE_PUBLISHER_NAME: ${{ secrets.NATIVEPHP_AZURE_PUBLISHER_NAME }}
+      # NATIVEPHP_AZURE_ENDPOINT: ${{ secrets.NATIVEPHP_AZURE_ENDPOINT }}
+      # NATIVEPHP_AZURE_CERTIFICATE_PROFILE_NAME: ${{ secrets.NATIVEPHP_AZURE_CERTIFICATE_PROFILE_NAME }}
+      # NATIVEPHP_AZURE_CODE_SIGNING_ACCOUNT_NAME: ${{ secrets.NATIVEPHP_AZURE_CODE_SIGNING_ACCOUNT_NAME }}
+      # SIGNING (macOS): remove CSC_IDENTITY_AUTO_DISCOVERY above, then:
+      # CSC_LINK: ${{ secrets.CSC_LINK }}
+      # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      # NATIVEPHP_APPLE_ID: ${{ secrets.NATIVEPHP_APPLE_ID }}
+      # NATIVEPHP_APPLE_ID_PASS: ${{ secrets.NATIVEPHP_APPLE_ID_PASS }}
+      # NATIVEPHP_APPLE_TEAM_ID: ${{ secrets.NATIVEPHP_APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, gd, fileinfo
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, gd, fileinfo, curl, openssl
+          tools: composer:v2
+          coverage: none
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: composer install --no-interaction --prefer-dist
-      - run: npm ci --no-audit --no-fund && npm run build
-      - run: php -r "copy('.env.example', '.env');"
-      - run: php artisan key:generate
-      - run: php artisan native:install --force --no-interaction
-      - run: php artisan native:build ${{ matrix.target }} --no-interaction
+          cache: npm
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: PHP packages
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+
+      - name: Screens
+        run: npm ci --no-audit --no-fund && npm run build
+
+      - name: Desktop settings
+        run: |
+          php scripts/desktop-env.php "${{ steps.version.outputs.value }}"
+          php artisan key:generate --force --no-interaction
+
+      - name: Build the installer
+        run: php artisan native:build ${{ matrix.target }} ${{ matrix.arch }} --no-interaction
+
+      - name: List what was built
+        run: ls -la nativephp/electron/dist
+
       - uses: actions/upload-artifact@v4
         with:
-          name: easyit-ai-workspace-${{ matrix.target }}
-          path: nativephp/electron/dist/*
+          name: easyit-ai-workspace-${{ matrix.target }}-${{ steps.version.outputs.value }}
+          if-no-files-found: error
+          path: |
+            nativephp/electron/dist/*.exe
+            nativephp/electron/dist/*.dmg
+            nativephp/electron/dist/*.AppImage
+            nativephp/electron/dist/*.deb
+
+  release:
+    name: Attach to the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*

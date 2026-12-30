@@ -97,6 +97,13 @@ return [
         'content',
         'node_modules',
         '*/tests',
+        'tests',
+        'nativephp',
+        'deploy',
+        'scripts',
+        'storage/app/backups',
+        'storage/app/*.sqlite',
+        'storage/app/.app_key',
     ],
 
     /**
@@ -108,7 +115,7 @@ return [
          * updater will only work when your application is bundled
          * for production.
          */
-        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', true),
+        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', false),
 
         /**
          * Whether an available update is downloaded automatically. Set this
@@ -186,8 +193,9 @@ return [
     'queue_workers' => [
         'default' => [
             'queues' => ['default'],
-            'memory_limit' => 128,
-            'timeout' => 60,
+            'memory_limit' => 512,
+            // Model downloads and file indexing can take a long time.
+            'timeout' => 3700,
             'sleep' => 3,
         ],
     ],

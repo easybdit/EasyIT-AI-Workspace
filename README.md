@@ -8,7 +8,7 @@ Built with Laravel 13, Inertia and Vue 3 on top of
 [easybdit/laraveleasyai](https://packagist.org/packages/easybdit/laraveleasyai).
 MIT licensed. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
-**Contents:** [Install](#install) · [First run](#first-run) · [Connect AI models](#connect-ai-models) ·
+**Contents:** [Install](#install) · [Desktop app](#desktop-app-windows-macos-linux) · [First run](#first-run) · [Connect AI models](#connect-ai-models) ·
 [Update, stop, uninstall](#update-stop-and-uninstall) · [Backups](#backups) ·
 [Troubleshooting](#troubleshooting) · [Bangla quick start](#bangla-quick-start) ·
 [Features](#features) · [Developers](#for-developers)
@@ -31,6 +31,28 @@ curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/i
 ```
 
 When it finishes, your browser opens http://localhost:8080.
+
+### Desktop app (Windows, macOS, Linux)
+
+Download the installer for your system from the
+[latest release](https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest):
+
+- **Windows:** `EasyIT AI Workspace-<version>-setup.exe`
+- **macOS (Apple Silicon):** the `.dmg` file
+- **Linux:** the `.AppImage` or `.deb` file
+
+Open it, then create your account in the app window; the first account owns it. Your chats and
+files stay in your user folder. For free local AI, install [Ollama](https://ollama.com) too;
+the app finds it.
+
+The installers are not code-signed yet, so the first time:
+
+- **Windows** shows "Windows protected your PC": click **More info**, then **Run anyway**.
+  Some antivirus programs may also ask about it.
+- **macOS** says it cannot check the app: open System Settings > Privacy & Security and click
+  **Open Anyway**.
+
+The desktop app is for one person on one computer. For a team, use the Docker way.
 
 ### With Docker or without
 
@@ -88,8 +110,6 @@ Set these before the command (Windows: `$env:NAME=value;` in front, macOS and Li
 - **Ubuntu server** (VPS, school server): `sudo bash deploy/install-ubuntu.sh ai.example.com`,
   then `sudo certbot --nginx -d ai.example.com` for HTTPS. It installs Nginx, PHP, MySQL and
   Node and runs the worker and scheduler as services.
-- **Desktop app:** the desktop build is set up (`.github/workflows/desktop.yml`) but no
-  installers are published yet.
 
 ## First run
 
@@ -254,8 +274,11 @@ git push origin v0.1.4
 ```
 
 This publishes `ghcr.io/easybdit/easyit-ai-workspace:latest` and a GitHub release with
-`easyit-ai-workspace-app.zip` and `easyit-ai-workspace-app.tar.gz`. The installers always take
-the latest release.
+`easyit-ai-workspace-app.zip` and `easyit-ai-workspace-app.tar.gz` (for the install command) and
+the desktop installers for Windows, macOS and Linux. The install commands always take the latest
+release. To try a desktop build without a release: Actions > Desktop builds > Run workflow, then
+download the files from the run's Artifacts. Code signing: see the comments at the top of
+`.github/workflows/desktop.yml`.
 
 ## Contributing
 
