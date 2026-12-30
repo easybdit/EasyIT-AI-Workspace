@@ -1,0 +1,38 @@
+# On a version tag (git tag v0.1.0 && git push --tags) this makes a GitHub release with the
+# ready-to-run app bundle that the no-Docker installers download:
+#   easyit-ai-workspace-app.zip (Windows) and easyit-ai-workspace-app.tar.gz (Linux, macOS).
+name: Release bundle
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, zip, gd, fileinfo
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: scripts/make-bundle.sh dist
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          files: |
+            dist/easyit-ai-workspace-app.zip
+            dist/easyit-ai-workspace-app.tar.gz
+          generate_release_notes: true

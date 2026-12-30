@@ -34,17 +34,32 @@ MIT licensed: white-label it for any number of users.
 
 ## Quick start (one command)
 
-**Windows** (PowerShell, needs Docker Desktop):
+**Windows** (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.ps1 | iex
 ```
 
-**macOS and Linux** (needs Docker):
+**macOS and Linux:**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh | bash
 ```
+
+The installer picks the way for you:
+
+- **With Docker** (first choice when Docker is installed). If Docker Desktop is installed but
+  not running, the installer starts it and waits. Data stays in the `easyit-ai` volume.
+- **Without Docker.** When there is no Docker, it asks, then downloads PHP (Windows: PHP from
+  windows.php.net; macOS and Linux: one FrankenPHP file) and the ready-made app. No Composer,
+  Node or Git needed. Windows gets Start menu and desktop shortcuts (open, Stop, Update,
+  Uninstall) and starts it when you sign in. macOS and Linux get the `easyit-ai` command:
+  `easyit-ai start | stop | status | logs | update | uninstall`.
+
+To always use the no-Docker way: `$env:EASYIT_NATIVE=1` before the Windows command, or
+`EASYIT_NATIVE=1 bash` in place of `bash` on macOS and Linux. The no-Docker way needs a
+GitHub release (see "Making a release" below). On Windows it suits one person or a small
+team; for many people at once use Docker.
 
 **Or the plain Docker command, on any system:**
 
@@ -53,10 +68,21 @@ docker run -d -p 8080:8080 -v easyit-ai:/app/storage --add-host=host.docker.inte
 ```
 
 Open http://localhost:8080 and create your account: the first one owns the workspace.
-No settings are needed: it keeps its database, key and files in the `easyit-ai` volume
-and runs its background worker inside the same container. To update, run the installer
-again (or `docker pull` the image and run the same command); your data stays.
+To update, run the installer again; your data stays (the no-Docker way also makes a backup first).
 For free local AI, install [Ollama](https://ollama.com) on the same computer; the setup page finds it.
+
+### Making a release
+
+The Docker image and the no-Docker app bundle are built by GitHub Actions from a version tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+This makes `ghcr.io/easybdit/easyit-ai-workspace:latest` and a GitHub release with
+`easyit-ai-workspace-app.zip` and `easyit-ai-workspace-app.tar.gz`. Make the image public once
+in GitHub (Packages > easyit-ai-workspace > Package settings > Change visibility).
 
 ## Install
 
