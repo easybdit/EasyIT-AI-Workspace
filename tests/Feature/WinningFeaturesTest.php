@@ -87,7 +87,7 @@ class WinningFeaturesTest extends TestCase
         $c = Conversation::first();
         $this->assertSame('Trip plan', $c->title);
         $this->assertSame(['Plan a trip to Cox\'s Bazar', 'Day 1: the beach'], $c->messages()->pluck('content')->all());
-        $this->assertSame('2023-11-14', $c->created_at->toDateString());
+        $this->assertSame(1700000000, $c->created_at->getTimestamp());
     }
 
     public function test_import_from_open_webui_export(): void

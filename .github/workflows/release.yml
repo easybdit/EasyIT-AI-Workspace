@@ -28,7 +28,7 @@ jobs:
       - run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: scripts/make-bundle.sh dist
+      - run: bash scripts/make-bundle.sh dist
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:

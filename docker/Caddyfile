@@ -9,6 +9,5 @@
 	# Chat replies stream as server-sent events: send each piece at once.
 	@sse header Accept text/event-stream
 	header @sse X-Accel-Buffering no
-	# FrankenPHP sends streamed output at once, no extra setting needed.
 	php_server
 }
