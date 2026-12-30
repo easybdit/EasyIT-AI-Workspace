@@ -14,8 +14,12 @@
 #   EASYIT_DOCKER=1        use Docker only, never the no-Docker way
 #   EASYIT_PORT=8080       port to open in the browser
 #   EASYIT_IMAGE, EASYIT_NAME   Docker image and container name
-#   EASYIT_WITH_OLLAMA=1   (Docker way) also run Ollama in Docker, using an NVIDIA GPU when one is found
-#   EASYIT_LISTEN=0.0.0.0  (no-Docker way) let other computers on your network open it (default: this computer only)
+#   EASYIT_WITH_OLLAMA=1   run Ollama in Docker next to the app (uses an NVIDIA GPU when one is found)
+#   EASYIT_WITH_OLLAMA=0   do not install or start Ollama (cloud models only, or Ollama elsewhere)
+#   (not set)              use Ollama if it already runs on this PC; otherwise offer to install the
+#                          Ollama app (recommended on Windows) or run it in Docker
+#   EASYIT_YES=1           skip the "Continue?" question after the check of this PC
+#   EASYIT_LISTEN=0.0.0.0  let other computers on your network open it (default: this computer only)
 
 function Install-EasyITWorkspace {
     $ErrorActionPreference = 'Stop'
@@ -36,6 +40,45 @@ function Install-EasyITWorkspace {
         $answer = Read-Host $question
         if (-not $answer) { $answer = $default }
         return ($answer -match '^[Yy]')
+    }
+
+    # ------------------------------------------------------------ Ollama (free local AI)
+
+    function Test-HostOllama {
+        try { Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 3 | Out-Null; return $true } catch { return $false }
+    }
+
+    # Installs the Ollama app for Windows with winget and waits until it answers.
+    function Install-OllamaApp {
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return $false }
+        Say 'Installing Ollama for Windows (free local AI, about 1 GB)'
+        $ErrorActionPreference = 'Continue'
+        winget install -e --id Ollama.Ollama --accept-package-agreements --accept-source-agreements | Out-Host
+        for ($i = 0; $i -lt 30; $i++) { if (Test-HostOllama) { return $true }; Start-Sleep -Seconds 2 }
+        $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
+        if (Test-Path $app) { Start-Process $app }
+        for ($i = 0; $i -lt 30; $i++) { if (Test-HostOllama) { return $true }; Start-Sleep -Seconds 2 }
+        return $false
+    }
+
+    # Returns 'host' (Ollama app on this PC), 'bundled' (Ollama in Docker) or 'none'.
+    function Get-OllamaPlan([bool]$dockerWay) {
+        if ($env:EASYIT_WITH_OLLAMA -eq '1' -and $dockerWay) { return 'bundled' }
+        if (Test-HostOllama) { Say 'Ollama is already running on this PC: the app will use it'; return 'host' }
+        if ($env:EASYIT_WITH_OLLAMA -eq '0') { return 'none' }
+        if ($env:EASYIT_WITH_OLLAMA -eq '1') { return $(if (Install-OllamaApp) { 'host' } else { 'none' }) }
+        Write-Host ''
+        Write-Host 'Ollama (free AI that runs on this PC) is not installed.'
+        Write-Host '  1 = Install the Ollama app for Windows (recommended: faster, uses less memory)'
+        if ($dockerWay) { Write-Host '  2 = Run Ollama inside Docker, next to the app' }
+        Write-Host '  3 = Skip (use cloud models with an API key, or add Ollama later)'
+        $answer = Read-Host 'Your choice [1]'
+        if (-not $answer) { $answer = '1' }
+        if ($answer -eq '3') { return 'none' }
+        if ($answer -eq '2' -and $dockerWay) { return 'bundled' }
+        if (Install-OllamaApp) { Say 'Ollama is running'; return 'host' }
+        Warn 'Ollama could not be installed with winget. You can install it later from https://ollama.com'
+        return $(if ($dockerWay) { 'bundled' } else { 'none' })
     }
 
     # ------------------------------------------------------------ Docker way
@@ -79,8 +122,10 @@ function Install-EasyITWorkspace {
             Say 'Using the copy of the image already on this computer'
         }
 
+        $Plan = Get-OllamaPlan $true
         $NetArgs = @()
-        if ($env:EASYIT_WITH_OLLAMA -eq '1') {
+        if ($Plan -eq 'bundled') {
+            $ErrorActionPreference = 'Continue'
             docker network inspect easyit-net *> $null
             if ($LASTEXITCODE -ne 0) { docker network create easyit-net | Out-Null }
             $Gpu = @()
@@ -94,42 +139,79 @@ function Install-EasyITWorkspace {
             docker run -d --name easyit-ollama --restart unless-stopped --network easyit-net --network-alias ollama `
                 -v easyit-ollama:/root/.ollama @Gpu ollama/ollama:latest | Out-Null
             $NetArgs = @('--network', 'easyit-net', '-e', 'OLLAMA_URL=http://ollama:11434')
+        } elseif ($Plan -eq 'host') {
+            $NetArgs = @('-e', 'OLLAMA_URL=http://host.docker.internal:11434')
         }
 
         $existing = docker ps -a --format '{{.Names}}' | Where-Object { $_ -eq $Name }
+        $wasLan = $false
         if ($existing) {
+            $wasLan = (docker port $Name 8080 2>$null | Out-String) -match '0\.0\.0\.0'
+            # Keep a backup inside the data volume before swapping the container (Health page > Backups).
+            docker exec $Name php artisan easyit:backup *> $null
+            if ($LASTEXITCODE -eq 0) { Say 'Made a backup first (Health page > Backups)' }
             Say 'Replacing the old container (your data is kept)'
             docker rm -f $Name *> $null
         }
 
+        # This computer only, unless EASYIT_LISTEN=0.0.0.0 asks for the office network too.
+        $Lan = $env:EASYIT_LISTEN -eq '0.0.0.0'
+        $Publish = if ($Lan) { "${Port}:8080" } else { "127.0.0.1:${Port}:8080" }
         Say "Starting EasyIT AI Workspace on port $Port"
         docker run -d --name $Name --restart unless-stopped `
-            -p "${Port}:8080" `
+            -p $Publish `
             -v easyit-ai:/app/storage `
             -e "APP_URL=$Url" `
             --add-host=host.docker.internal:host-gateway `
             @NetArgs $Image | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Warn "Docker could not start EasyIT AI Workspace. Most often Docker Desktop is still starting, or port $Port is in use."
+            Write-Host '  Wait one minute and run the install command again.'
+            return
+        }
 
         Say 'Waiting for it to be ready'
         for ($i = 0; $i -lt 60; $i++) {
             try {
                 Invoke-WebRequest -UseBasicParsing -Uri "$Url/up" -TimeoutSec 3 | Out-Null
                 Say "Ready: $Url"
-                Write-Host '    The first account you create becomes the owner.'
-                if ($env:EASYIT_WITH_OLLAMA -eq '1') {
-                    Write-Host '    Ollama runs in Docker too. The setup page will suggest models for this computer.'
+                if ($Plan -ne 'none') {
+                    Write-Host '    Ollama is ready. The setup page suggests models that fit this PC.'
                 } else {
-                    try { Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 | Out-Null }
-                    catch {
-                        Write-Host '    For free local AI, install Ollama from https://ollama.com (the setup page finds it),'
-                        Write-Host '    or run the installer again after: $env:EASYIT_WITH_OLLAMA=1'
-                    }
+                    Write-Host '    For free local AI later, run this installer again and pick the Ollama app.'
                 }
-                Start-Process $Url
+                if ($Lan) { Show-LanAddress }
+                elseif ($wasLan) {
+                    Write-Host '    Now open on this computer only. To let other office computers in again, run the install'
+                    Write-Host '    command with:  $env:EASYIT_LISTEN="0.0.0.0"; irm ... | iex'
+                }
+                $code = (docker exec $Name php artisan easyit:setup-code --plain 2>$null | Out-String).Trim()
+                Open-App $code
                 return
             } catch { Start-Sleep -Seconds 2 }
         }
         Warn "It did not start in 2 minutes. See what happened with: docker logs $Name"
+    }
+
+    # Opens the app. On a fresh install it opens the sign-up page with the one-time
+    # setup code filled in, so only the person who ran the installer can become the owner.
+    function Open-App([string]$code) {
+        if ($code -match '^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$') {
+            Write-Host "    Create your owner account now. Setup code: $code"
+            Write-Host '    (To see the code again: php artisan easyit:setup-code)'
+            Start-Process "$Url/register?setup=$code"
+        } else {
+            Start-Process $Url
+        }
+    }
+
+    # Prints the address other computers in the office can open.
+    function Show-LanAddress {
+        $ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.PrefixOrigin -ne 'WellKnown' } |
+            Select-Object -ExpandProperty IPAddress)
+        foreach ($ip in $ips) { Write-Host "    Other computers in the office can open: http://${ip}:$Port" }
+        Write-Host '    If Windows asks whether this app may use the network, choose Private networks only.'
     }
 
     # ------------------------------------------------------------ No-Docker way
@@ -273,6 +355,8 @@ max_execution_time=0
             Set-EnvValue $envFile 'LOG_LEVEL' 'warning'
             Set-EnvValue $envFile 'DB_CONNECTION' 'sqlite'
             Set-EnvValue $envFile 'DB_DATABASE' ('"' + (Join-Path $App 'storage\app\database.sqlite').Replace('\', '/') + '"')
+            # Sign-up stays closed: people join with an invite link (set EASYIT_ALLOW_REGISTRATION=true to open it).
+            Set-EnvValue $envFile 'EASYIT_ALLOW_REGISTRATION' $(if ($env:EASYIT_ALLOW_REGISTRATION -eq 'true') { 'true' } else { 'false' })
             if ($first -or -not (Select-String -LiteralPath $envFile -Pattern '^APP_KEY=base64:' -Quiet)) {
                 Push-Location $App
                 & $Php artisan key:generate --force --no-interaction | Out-Null
@@ -341,6 +425,9 @@ Write-Host 'EasyIT AI Workspace is stopped.'
 $env:EASYIT_NATIVE = '1'
 . (Join-Path $PSScriptRoot 'settings.ps1')
 $env:EASYIT_PORT = $Port
+# Keep the "this computer only / office network" choice, and skip the questions.
+$env:EASYIT_LISTEN = $Listen
+$env:EASYIT_YES = '1'
 irm https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.ps1 | iex
 Read-Host 'Press Enter to close'
 '@
@@ -390,23 +477,120 @@ Read-Host 'Press Enter to close'
             New-Shortcut (Join-Path ([Environment]::GetFolderPath('Desktop')) 'EasyIT AI Workspace.lnk') 'start.ps1' '' $true
             New-Shortcut (Join-Path ([Environment]::GetFolderPath('Startup')) 'EasyIT AI Workspace.lnk') 'start.ps1' '-NoBrowser' $true
 
+            $Plan = Get-OllamaPlan $false
+
             Say 'Starting EasyIT AI Workspace'
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Home_ 'start.ps1') -NoBrowser
             try { Invoke-WebRequest -UseBasicParsing -Uri "$Url/up" -TimeoutSec 5 | Out-Null }
             catch { Warn "It did not start. See the logs in $App\storage\logs"; return }
             Say "Ready: $Url"
-            Write-Host '    The first account you create becomes the owner.'
             Write-Host '    Start menu and desktop: "EasyIT AI Workspace". The Start menu folder also has Stop, Update and Uninstall.'
             Write-Host '    It starts by itself when you sign in to Windows.'
-            try { Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 | Out-Null }
-            catch { Write-Host '    For free local AI, install Ollama from https://ollama.com (the setup page finds it).' }
-            Start-Process $Url
+            if ($Plan -eq 'none') { Write-Host '    For free local AI later, install Ollama from https://ollama.com (the setup page finds it).' }
+            if ($Listen -eq '0.0.0.0') { Show-LanAddress }
+            Push-Location $App
+            $code = (& $Php artisan easyit:setup-code --plain 2>$null | Out-String).Trim()
+            Pop-Location
+            Open-App $code
         } finally {
             if (Test-Path $Tmp) { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
 
+    # ------------------------------------------------------------ Check this PC first
+
+    function Test-PortFree([int]$p) {
+        try {
+            $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $p)
+            $l.Start(); $l.Stop(); return $true
+        } catch { return $false }
+    }
+
+    function Show-Check($state, $name, $detail) {
+        $mark = switch ($state) { 'ok' { '[ OK ]' } 'warn' { '[ !! ]' } 'miss' { '[ -- ]' } default { '[ .. ]' } }
+        $color = switch ($state) { 'ok' { 'Green' } 'warn' { 'Yellow' } 'miss' { 'Red' } default { 'Gray' } }
+        Write-Host ("  {0} {1,-16} {2}" -f $mark, $name, $detail) -ForegroundColor $color
+    }
+
+    # Looks at the PC and says what is there, what is missing and what will be installed,
+    # before anything changes. Returns $false if the person chooses to stop.
+    function Invoke-Preflight {
+        $ErrorActionPreference = 'Continue'
+        Write-Host ''
+        Write-Host 'Checking this PC before installing (nothing is changed yet):' -ForegroundColor Magenta
+
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+        if ($os) { Show-Check 'ok' 'Windows' "$($os.Caption) (build $($os.BuildNumber))" }
+
+        $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue
+        $ram = if ($cs) { [math]::Round($cs.TotalPhysicalMemory / 1GB, 1) } else { 0 }
+        if ($ram -ge 8) { Show-Check 'ok' 'Memory (RAM)' "$ram GB" }
+        elseif ($ram -ge 4) { Show-Check 'warn' 'Memory (RAM)' "$ram GB: small AI models only (for example gemma3:1b)" }
+        elseif ($ram -gt 0) { Show-Check 'warn' 'Memory (RAM)' "$ram GB: local AI will be very slow; cloud models work fine" }
+
+        $drive = (Split-Path -Qualifier $env:LOCALAPPDATA).TrimEnd(':')
+        $free = [math]::Round((Get-PSDrive $drive -ErrorAction SilentlyContinue).Free / 1GB, 1)
+        if ($free -ge 10) { Show-Check 'ok' 'Free disk space' "$free GB on ${drive}:" }
+        else { Show-Check 'warn' 'Free disk space' "$free GB on ${drive}: the app needs about 2 GB, each AI model 1 to 5 GB more" }
+
+        $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { Show-Check 'ok' 'Graphics card' "$($gpus -join ', ') (NVIDIA: AI runs faster)" }
+        else { Show-Check 'info' 'Graphics card' "$(if ($gpus) { $gpus -join ', ' } else { 'none found' }): AI runs on the processor, small models are best" }
+
+        $docker = Find-Docker
+        $dockerUp = $docker -and (Test-DockerRunning)
+        $virt = $cs -and $cs.HypervisorPresent
+        if (-not $virt) { $virt = @(Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Where-Object { $_.VirtualizationFirmwareEnabled }).Count -gt 0 }
+        $wsl = $false
+        if (Get-Command wsl -ErrorAction SilentlyContinue) { wsl --status *> $null; $wsl = ($LASTEXITCODE -eq 0) }
+
+        if ($dockerUp) { Show-Check 'ok' 'Docker Desktop' 'installed and running' }
+        elseif ($docker) { Show-Check 'warn' 'Docker Desktop' 'installed, not running: the installer will start it' }
+        else { Show-Check 'miss' 'Docker Desktop' 'not installed: the app can be installed without Docker' }
+        if ($docker -or $env:EASYIT_DOCKER -eq '1') {
+            if ($wsl) { Show-Check 'ok' 'WSL 2' 'ready' } else { Show-Check 'warn' 'WSL 2' 'not ready: Docker needs it (admin PowerShell: wsl --install, then restart)' }
+            if ($virt) { Show-Check 'ok' 'Virtualization' 'on' } else { Show-Check 'warn' 'Virtualization' 'off or unknown: Docker may need it turned on in the BIOS' }
+        }
+
+        $ours = $false
+        if ($dockerUp) { $ours = [bool](docker ps --format '{{.Names}} {{.Ports}}' | Where-Object { $_ -match "^$Name .*:$Port->" }) }
+        if (-not $ours) { try { Invoke-WebRequest -UseBasicParsing -Uri "$Url/up" -TimeoutSec 2 | Out-Null; $ours = $true } catch {} }
+        if ($ours) { Show-Check 'ok' "Port $Port" 'used by EasyIT AI Workspace: it will be updated' }
+        elseif (Test-PortFree ([int]$Port)) { Show-Check 'ok' "Port $Port" 'free' }
+        else {
+            $next = ([int]$Port + 1)..([int]$Port + 20) | Where-Object { Test-PortFree $_ } | Select-Object -First 1
+            if ($next) {
+                Show-Check 'warn' "Port $Port" "used by another program: using port $next instead"
+                Set-Variable -Name Port -Value "$next" -Scope 1
+                Set-Variable -Name Url -Value "http://localhost:$next" -Scope 1
+            } else { Show-Check 'miss' "Port $Port" 'used by another program: set $env:EASYIT_PORT to a free port' }
+        }
+
+        if (Test-HostOllama) { Show-Check 'ok' 'Ollama' 'running: the app will use it' }
+        elseif (Get-Command ollama -ErrorAction SilentlyContinue) { Show-Check 'warn' 'Ollama' 'installed, not running: open the Ollama app' }
+        elseif ($env:EASYIT_WITH_OLLAMA -eq '0') { Show-Check 'info' 'Ollama' 'not installed (skipped: cloud models only)' }
+        else { Show-Check 'miss' 'Ollama' 'not installed: the installer will offer to install it' }
+
+        if (Get-Command winget -ErrorAction SilentlyContinue) { Show-Check 'ok' 'winget' 'available (used to install Ollama)' }
+        else { Show-Check 'info' 'winget' 'not found: install Ollama from ollama.com yourself if needed' }
+
+        Write-Host ''
+        Write-Host 'What will be installed:' -ForegroundColor Magenta
+        if ($env:EASYIT_NATIVE -eq '1' -or -not $docker) {
+            Write-Host "  - PHP for Windows and the app, in $Home_ (no Docker needed), with Start menu shortcuts"
+        } else {
+            Write-Host "  - The app in Docker (image $Image), data kept in the Docker volume easyit-ai"
+        }
+        if (-not (Test-HostOllama) -and $env:EASYIT_WITH_OLLAMA -ne '0') { Write-Host '  - Ollama (free local AI), after you pick how' }
+        Write-Host "  - Then it opens http://localhost:$((Get-Variable -Name Port -Scope 1).Value) in your browser"
+        Write-Host ''
+        if ($env:EASYIT_YES -eq '1') { return $true }
+        return (Ask 'Continue? [Y/n]' 'y')
+    }
+
     # ------------------------------------------------------------ Which way
+
+    if (-not (Invoke-Preflight)) { Write-Host 'Nothing was changed.'; return }
 
     if ($env:EASYIT_NATIVE -eq '1') { Install-WithoutDocker; return }
     if ($env:EASYIT_DOCKER -ne '1' -and (Test-Path (Join-Path $Home_ 'app\storage'))) {

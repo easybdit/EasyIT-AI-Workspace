@@ -2,9 +2,9 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import GuestLayout from '../../Layouts/GuestLayout.vue';
 import { useT } from '../../composables/useT';
-const props = defineProps({ firstUser: Boolean, mode: String, invite: { type: Object, default: null }, needsApproval: Boolean });
+const props = defineProps({ firstUser: Boolean, mode: String, invite: { type: Object, default: null }, needsApproval: Boolean, setupCodeRequired: Boolean, setupCode: { type: String, default: '' } });
 const t = useT();
-const form = useForm({ name: '', email: '', password: '', password_confirmation: '', team_name: '', invite: props.invite?.token || '' });
+const form = useForm({ name: '', email: '', password: '', password_confirmation: '', team_name: '', invite: props.invite?.token || '', setup_code: props.setupCode || '' });
 </script>
 
 <template>
@@ -16,6 +16,12 @@ const form = useForm({ name: '', email: '', password: '', password_confirmation:
             {{ t('You are the first user, so you will own this workspace and can add AI providers next.') }}
         </p>
         <form class="space-y-4" @submit.prevent="form.post('/register', { onFinish: () => form.reset('password', 'password_confirmation') })">
+            <div v-if="setupCodeRequired">
+                <label class="mb-1.5 block text-sm font-medium" for="setup_code">{{ t('Setup code') }}</label>
+                <input id="setup_code" v-model="form.setup_code" class="input font-mono uppercase" required autocomplete="off" placeholder="ABCD-1234" />
+                <p class="mt-1 text-xs text-slate-500">{{ t('The installer showed this code. To see it again, run: php artisan easyit:setup-code') }}</p>
+                <p v-if="form.errors.setup_code" class="mt-1 text-sm text-red-600">{{ form.errors.setup_code }}</p>
+            </div>
             <div>
                 <label class="mb-1.5 block text-sm font-medium" for="name">{{ t('Name') }}</label>
                 <input id="name" v-model="form.name" class="input" required autofocus />

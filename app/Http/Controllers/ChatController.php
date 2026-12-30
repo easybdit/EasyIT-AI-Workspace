@@ -128,7 +128,8 @@ class ChatController extends Controller
             Provider::findOrFail($data['provider_id']);
         }
         if (! empty($data['knowledge_base_ids'])) {
-            $data['knowledge_base_ids'] = KnowledgeBase::whereIn('id', $data['knowledge_base_ids'])->pluck('id')->all();
+            // Only the team's knowledge bases and this chat's own files, never another person's chat files.
+            $data['knowledge_base_ids'] = KnowledgeBase::usableIn($conversation)->whereIn('id', $data['knowledge_base_ids'])->pluck('id')->all();
         }
         $conversation->update($data);
 

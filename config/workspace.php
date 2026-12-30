@@ -12,7 +12,17 @@ return [
     // Where Ollama runs, if it is not on this computer. The setup page also tries the usual addresses.
     'ollama_url' => env('OLLAMA_URL'),
 
-    'allow_registration' => (bool) env('EASYIT_ALLOW_REGISTRATION', true),
+    // Set in the Docker image: inside a container, 127.0.0.1 is the container itself.
+    'in_docker' => env('EASYIT_IN_DOCKER', false),
+
+    // Open sign-up. Off by default: the first account (the owner) can always be made,
+    // everyone else joins with an invite link or is added by an admin. Turn it on only
+    // with signup approval on (Admin > Settings), or for SaaS.
+    'allow_registration' => filter_var(env('EASYIT_ALLOW_REGISTRATION', false), FILTER_VALIDATE_BOOLEAN),
+
+    // The first account needs the one-time setup code the installer shows
+    // (php artisan easyit:setup-code). The desktop app turns this off: it only listens on this computer.
+    'setup_code' => filter_var(env('EASYIT_SETUP_CODE', true), FILTER_VALIDATE_BOOLEAN),
 
     'files_disk' => env('EASYIT_FILES_DISK', 'local'),
     'max_upload_kb' => (int) env('EASYIT_MAX_UPLOAD_KB', 20480),

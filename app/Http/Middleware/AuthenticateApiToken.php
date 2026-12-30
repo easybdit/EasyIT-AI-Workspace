@@ -13,7 +13,9 @@ class AuthenticateApiToken
     {
         $plain = $request->bearerToken();
         $token = $plain ? ApiToken::withoutGlobalScopes()->with('user')->where('token_hash', hash('sha256', $plain))->first() : null;
-        if (! $token || ! $token->user) {
+        // A token works only while its owner is still a (non-pending) member of the token's team.
+        $role = $token?->user?->teams()->where('teams.id', $token->team_id)->first()?->pivot->role;
+        if (! $token || ! $token->user || ! $role || $role === 'pending') {
             return response()->json(['error' => ['message' => 'Invalid API key.', 'type' => 'invalid_request_error']], 401);
         }
         $user = $token->user;

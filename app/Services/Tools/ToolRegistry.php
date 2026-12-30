@@ -4,6 +4,7 @@ namespace App\Services\Tools;
 
 use App\Models\Assistant;
 use App\Models\Conversation;
+use App\Models\KnowledgeBase;
 use App\Models\McpServer;
 use App\Models\ToolApproval;
 use App\Services\Rag\RagService;
@@ -119,6 +120,13 @@ class ToolRegistry
 
     public function knowledgeBaseIds(Conversation $conversation, ?Assistant $assistant): array
     {
-        return array_values(array_unique(array_merge($conversation->knowledge_base_ids ?? [], $assistant?->knowledge_base_ids ?? [])));
+        $ids = array_values(array_unique(array_map('intval', array_merge($conversation->knowledge_base_ids ?? [], $assistant?->knowledge_base_ids ?? []))));
+        if (! $ids) {
+            return [];
+        }
+        // Saved lists may be old: keep only the team's knowledge bases and this chat's own files.
+        $allowed = KnowledgeBase::usableIn($conversation)->whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values(array_intersect($ids, $allowed));
     }
 }

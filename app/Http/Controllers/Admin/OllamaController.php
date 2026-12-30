@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Provider;
 use App\Services\HardwareService;
 use App\Services\OllamaService;
+use App\Support\OllamaErrors;
 use App\Support\OllamaLibrary;
 use App\Support\OllamaPulls;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class OllamaController extends Controller
 
     protected function url(Provider $provider): string
     {
-        return $provider->url ?: 'http://127.0.0.1:11434';
+        return $provider->url ?: OllamaService::candidateUrls()[0];
     }
 
     protected function hardware(Provider $provider, HardwareService $hw): array
@@ -34,15 +35,39 @@ class OllamaController extends Controller
         return $manual ? array_merge($found, ['ram_gb' => (float) $manual, 'manual' => true]) : $found + ['manual' => false];
     }
 
+    /** Help the page shows when Ollama does not answer: what was tried and the ways to fix it. */
+    protected function problem(Provider $provider): array
+    {
+        return [
+            'code' => 'not_running',
+            'url' => $this->url($provider),
+            'tried' => OllamaService::isUsualUrl($provider->url) ? OllamaService::candidateUrls() : [$this->url($provider)],
+            'in_docker' => OllamaService::inDocker(),
+            'custom_url' => ! OllamaService::isUsualUrl($provider->url),
+        ];
+    }
+
     public function show(Provider $provider, OllamaService $ollama, HardwareService $hw)
     {
         abort_unless($provider->driver === 'ollama', 404);
+        $error = null;
+        $problem = null;
         try {
             $models = $ollama->models($this->url($provider));
-            $error = null;
-        } catch (Throwable) {
+        } catch (Throwable $e) {
             $models = [];
-            $error = 'Ollama could not be reached at '.$this->url($provider).'. Check that it is running.';
+            // The saved address does not answer: look in the usual places (inside Docker,
+            // 127.0.0.1 is the container itself) and keep the one that works.
+            $other = OllamaService::isUnreachable($e) ? $ollama->findAnother($provider->url) : null;
+            if ($other) {
+                $provider->update(['url' => $other]);
+                AuditLog::record('ollama.url', $other);
+                $models = rescue(fn () => $ollama->models($other), [], false);
+            } else {
+                $explained = OllamaErrors::explain($e, 'page');
+                $error = $explained['message'];
+                $problem = $this->problem($provider);
+            }
         }
         $hardware = $this->hardware($provider, $hw);
         $installed = array_column($models, 'name');
@@ -51,6 +76,7 @@ class OllamaController extends Controller
             'provider' => $provider->only(['id', 'name', 'url', 'default_model', 'embedding_model']) + ['options' => $provider->options ?? []],
             'models' => $models,
             'error' => $error,
+            'problem' => $problem,
             'version' => $error ? null : $ollama->version($this->url($provider)),
             'running' => $error ? [] : $ollama->running($this->url($provider)),
             'hardware' => $hardware,
@@ -127,7 +153,7 @@ class OllamaController extends Controller
         try {
             $ollama->delete($this->url($provider), $model);
         } catch (Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', OllamaService::isUnreachable($e) ? OllamaErrors::NOT_RUNNING : "Ollama could not remove {$model}.");
         }
         $changes = ['models' => array_values(array_diff($provider->models ?? [], [$model]))];
         if ($provider->default_model === $model) {

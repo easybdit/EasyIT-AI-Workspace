@@ -30,7 +30,11 @@ irm https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.
 curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh | bash
 ```
 
-When it finishes, your browser opens http://localhost:8080.
+Before it changes anything, the installer checks the computer and shows a list: Windows or
+system version, memory, free disk space, graphics card, Docker (and on Windows, WSL 2 and
+virtualization), whether port 8080 is free (it picks the next free port if not), and whether
+Ollama is there. Then it says what it will install and asks "Continue?". When it finishes,
+your browser opens http://localhost:8080.
 
 ### Desktop app (Windows, macOS, Linux)
 
@@ -87,8 +91,28 @@ computer's BIOS or UEFI settings.
 ### Plain Docker command (any system)
 
 ```bash
-docker run -d -p 8080:8080 -v easyit-ai:/app/storage --add-host=host.docker.internal:host-gateway --name easyit-ai --restart unless-stopped ghcr.io/easybdit/easyit-ai-workspace:latest
+docker run -d -p 127.0.0.1:8080:8080 -v easyit-ai:/app/storage --add-host=host.docker.internal:host-gateway --name easyit-ai --restart unless-stopped ghcr.io/easybdit/easyit-ai-workspace:latest
+docker exec easyit-ai php artisan easyit:setup-code
 ```
+
+The second command shows the one-time setup code for the owner account. `127.0.0.1:` keeps the
+app on this computer only; use `-p 8080:8080` to let other computers in the office open it.
+
+### Ollama during install
+
+The installer sets up Ollama for you, so local AI works without typing any address:
+
+- If Ollama already runs on the computer, the app uses it.
+- **Windows:** it offers to install the Ollama app with `winget` (recommended: faster and uses
+  less memory than Ollama in Docker), or to run Ollama inside Docker, or to skip.
+- **Linux with Docker:** it runs Ollama in Docker next to the app. If Ollama is already installed
+  but only listens on this computer, it offers to set `OLLAMA_HOST=0.0.0.0` so Docker can reach it.
+- **Linux without Docker:** it offers Ollama's official installer.
+- **macOS:** install the [Ollama app](https://ollama.com/download), which uses the Apple GPU.
+
+The app then finds Ollama by itself: inside Docker it looks at the Ollama container and the
+computer running Docker; otherwise at this computer. An address you type in Admin > Providers
+is always kept.
 
 ### Installer options
 
@@ -100,8 +124,11 @@ Set these before the command (Windows: `$env:NAME=value;` in front, macOS and Li
 | `EASYIT_PORT=8080` | The port to open in the browser |
 | `EASYIT_NATIVE=1` | Install without Docker |
 | `EASYIT_DOCKER=1` | Use Docker only |
-| `EASYIT_WITH_OLLAMA=1` | Docker way: also run Ollama in Docker (uses an NVIDIA GPU when there is one) |
-| `EASYIT_LISTEN=0.0.0.0` | No-Docker way: let other computers on your network open it |
+| `EASYIT_WITH_OLLAMA=1` | Run Ollama in Docker next to the app (uses an NVIDIA GPU when there is one) |
+| `EASYIT_WITH_OLLAMA=0` | Do not install or start Ollama |
+| `EASYIT_YES=1` | Do not ask "Continue?" after the check |
+| `EASYIT_LISTEN=0.0.0.0` | Let other computers on your network open it (default: this computer only). Updates keep this choice. |
+| `EASYIT_ALLOW_REGISTRATION=true` | Open sign-up without an invite link (off by default; new sign-ups then wait for approval) |
 
 ### Other ways to run it
 
@@ -113,13 +140,16 @@ Set these before the command (Windows: `$env:NAME=value;` in front, macOS and Li
 
 ## First run
 
-1. Open http://localhost:8080 and create an account. **The first account owns the workspace.**
+1. The installer opens the sign-up page with a one-time **setup code** filled in. Create your
+   account there: **the first account owns the workspace.** Lost the page? Run
+   `php artisan easyit:setup-code` (Docker: `docker exec easyit-ai php artisan easyit:setup-code`)
+   to see the code again. The desktop app needs no code.
 2. The setup page checks this computer, finds Ollama if it is running, and suggests models
    that fit your RAM and graphics card. Click one to download it; a bar shows the progress.
 3. Start chatting. The getting-started list on the chat page shows what to try next.
 
-To let other people in: Admin > Users > Invite link. You can also make new sign-ups wait for
-your approval (Admin > Settings).
+To let other people in: Admin > Users > Invite link. Open sign-up is off by default; if you turn
+it on (`EASYIT_ALLOW_REGISTRATION=true`), new sign-ups wait for your approval (Admin > Settings).
 
 ## Connect AI models
 
@@ -185,8 +215,18 @@ FrankenPHP.
 or `easyit-ai status` (no-Docker, macOS and Linux). If port 8080 is taken, install again with
 `EASYIT_PORT=8090`.
 
-**Ollama is not found.** Make sure Ollama is running (`ollama list` in a terminal). With Docker
-on Linux, set `OLLAMA_HOST=0.0.0.0` as shown above. Admin > Health shows what the app can reach.
+**"Ollama is not running" on the Ollama page.** The page lists the addresses it tried and has
+three buttons: **Try again**, **How to start Ollama**, and (with Docker) **Use the Ollama that
+comes with the app**, which shows the install command with `EASYIT_WITH_OLLAMA=1`. Start Ollama
+(`ollama list` in a terminal should answer), or run the install command again and let it set up
+Ollama. With Docker on Linux, Ollama on the computer itself needs `OLLAMA_HOST=0.0.0.0`.
+
+**Model downloads fail.** The message says why in plain words: Ollama not running, no internet,
+not enough disk space, or a wrong model name. Press **Try again**; a download continues where it
+stopped. The technical details are in the log (`docker logs easyit-ai`).
+
+**Answers are slow.** Without a graphics card, use a small model: `gemma3:1b` or `llama3.2:1b`
+answer in a few seconds on 4 to 8 GB RAM. Bigger models can take minutes per answer.
 
 **No-Docker install says "Could not download the app".** It downloads the app from the latest
 GitHub release, so a release must exist (see [Making a release](#making-a-release)).

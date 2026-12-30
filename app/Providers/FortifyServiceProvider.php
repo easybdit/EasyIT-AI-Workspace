@@ -9,6 +9,7 @@ use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Models\Team;
 use App\Models\TeamInvite;
 use App\Models\User;
+use App\Support\SetupCode;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -43,6 +44,9 @@ class FortifyServiceProvider extends ServiceProvider
                 'invite' => $invite ? ['token' => $invite->token, 'team' => $invite->team->name, 'usable' => $invite->isUsable()] : null,
                 'needsApproval' => ! $invite && User::count() > 0 && config('workspace.mode') === 'selfhosted'
                     && (bool) Team::orderBy('id')->first()?->setting('signup.require_approval'),
+                // The installer opens this page with ?setup=CODE, so the owner does not have to type it.
+                'setupCodeRequired' => SetupCode::required(),
+                'setupCode' => mb_substr((string) $request->query('setup', ''), 0, 20),
             ]);
         });
         Fortify::requestPasswordResetLinkView(fn () => Inertia::render('Auth/ForgotPassword'));

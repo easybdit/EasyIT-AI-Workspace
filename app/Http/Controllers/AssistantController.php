@@ -111,7 +111,7 @@ class AssistantController extends Controller
         if (! empty($data['provider_id'])) {
             Provider::findOrFail($data['provider_id']);
         }
-        $data['knowledge_base_ids'] = KnowledgeBase::whereIn('id', $data['knowledge_base_ids'] ?? [])->pluck('id')->all();
+        $data['knowledge_base_ids'] = KnowledgeBase::usableIn()->whereIn('id', $data['knowledge_base_ids'] ?? [])->pluck('id')->all();
         $mcpIds = McpServer::pluck('id')->map(fn ($id) => "mcp:{$id}")->all();
         $data['tools'] = array_values(array_filter($data['tools'] ?? [], fn ($t) => in_array($t, Assistant::BUILTIN_TOOLS, true) || in_array($t, $mcpIds, true)));
 

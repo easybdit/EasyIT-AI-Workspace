@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Team;
 use App\Models\User;
+use App\Support\SetupCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -10,15 +12,24 @@ class AuthAndTeamsTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function tearDown(): void
+    {
+        SetupCode::forget();
+        parent::tearDown();
+    }
+
     public function test_first_user_owns_the_workspace_and_later_users_join_it(): void
     {
-        $this->post('/register', ['name' => 'Md', 'email' => 'md@example.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123', 'team_name' => 'EasyIT'])
+        config(['workspace.setup_code' => true, 'workspace.allow_registration' => true]);
+        $this->post('/register', ['name' => 'Md', 'email' => 'md@example.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123', 'team_name' => 'EasyIT', 'setup_code' => SetupCode::current()])
             ->assertRedirect('/chat');
         $first = User::where('email', 'md@example.test')->first();
         $this->assertSame('owner', $first->roleIn());
         $this->assertTrue($first->is_super_admin);
         $this->assertSame('EasyIT', $first->currentTeam->name);
 
+        // With open sign-up on and approval turned off, later sign-ups join as members.
+        Team::first()->update(['settings' => ['signup' => ['require_approval' => false]]]);
         auth()->logout();
         $this->post('/register', ['name' => 'Arman', 'email' => 'a@example.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123']);
         $second = User::where('email', 'a@example.test')->first();
@@ -28,7 +39,7 @@ class AuthAndTeamsTest extends TestCase
 
     public function test_saas_mode_gives_each_sign_up_its_own_team(): void
     {
-        config(['workspace.mode' => 'saas']);
+        config(['workspace.mode' => 'saas', 'workspace.allow_registration' => true, 'workspace.setup_code' => false]);
         $this->post('/register', ['name' => 'A', 'email' => 'a@x.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123']);
         auth()->logout();
         $this->post('/register', ['name' => 'B', 'email' => 'b@x.test', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123']);

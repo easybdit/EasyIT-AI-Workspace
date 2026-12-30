@@ -10,6 +10,10 @@ use ZipArchive;
 /** Puts a backup made by "php artisan easyit:backup" back: every table and the uploaded files. */
 class BackupRestorer
 {
+    public const PUBLIC_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'ico'];
+
+    public const BLOCKED_EXTENSIONS = ['php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'pht', 'phar', 'phps', 'cgi', 'pl', 'py', 'sh', 'bat', 'cmd', 'ps1', 'exe', 'dll', 'so', 'com', 'scr', 'vbs', 'jsp', 'asp', 'aspx'];
+
     public function restore(string $zipPath): array
     {
         $zip = new ZipArchive;
@@ -60,10 +64,21 @@ class BackupRestorer
         }
 
         // Uploaded files: only paths inside storage/app/private and storage/app/public.
+        // storage/app/public is served by the web server, so only pictures may go there,
+        // and nothing that a web server could run goes anywhere.
         $files = 0;
+        $skipped = 0;
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = $zip->getNameIndex($i);
             if (! preg_match('#^files/(app/(?:private|public))/(.+)$#', $name, $m) || str_contains($m[2], '..')) {
+                continue;
+            }
+            if (str_starts_with(basename($m[2]), '.')) {
+                continue; // .gitignore and other hidden files are not uploads
+            }
+            if (! self::fileAllowed($m[1], $m[2])) {
+                $skipped++;
+
                 continue;
             }
             $target = storage_path($m[1].'/'.$m[2]);
@@ -75,7 +90,28 @@ class BackupRestorer
         }
         $zip->close();
 
-        return ['tables' => count($tables), 'rows' => $rows, 'files' => $files];
+        return ['tables' => count($tables), 'rows' => $rows, 'files' => $files, 'skipped' => $skipped];
+    }
+
+    /** Pictures only in the public folder; no scripts or server settings anywhere. */
+    public static function fileAllowed(string $base, string $relative): bool
+    {
+        $relative = str_replace('\\', '/', $relative);
+        if (str_contains($relative, "\0") || str_starts_with($relative, '/')) {
+            return false;
+        }
+        foreach (explode('/', $relative) as $part) {
+            // .htaccess, .user.ini and other hidden files can change how a server runs code.
+            if ($part === '' || str_starts_with($part, '.')) {
+                return false;
+            }
+        }
+        $ext = strtolower(pathinfo($relative, PATHINFO_EXTENSION));
+        if ($base === 'app/public') {
+            return in_array($ext, self::PUBLIC_EXTENSIONS, true);
+        }
+
+        return ! in_array($ext, self::BLOCKED_EXTENSIONS, true);
     }
 
     /** Tables sorted so that every table comes after the tables it points to. */

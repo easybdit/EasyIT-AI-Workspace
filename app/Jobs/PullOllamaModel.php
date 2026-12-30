@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Provider;
 use App\Services\OllamaService;
+use App\Support\OllamaErrors;
 use App\Support\OllamaPulls;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,31 +31,43 @@ class PullOllamaModel implements ShouldQueue
         $state = ['state' => 'downloading', 'status' => 'starting', 'completed' => 0, 'total' => 0, 'percent' => 0, 'speed' => 0, 'eta' => null, 'started_at' => (int) $started];
         OllamaPulls::put($provider->id, $this->model, $state);
 
+        $onProgress = function (string $status, int $completed, int $total) use (&$state, &$lastWrite, &$samples, $provider) {
+            $now = microtime(true);
+            $samples[] = [$now, $completed];
+            $samples = array_values(array_filter($samples, fn ($s) => $now - $s[0] <= 8));
+            $speed = count($samples) > 1 && $now > $samples[0][0] ? max(0, ($completed - $samples[0][1]) / ($now - $samples[0][0])) : 0;
+            $state = array_merge($state, [
+                'state' => str_starts_with($status, 'verifying') || str_starts_with($status, 'writing') ? 'verifying' : 'downloading',
+                'status' => $status,
+                'completed' => $completed,
+                'total' => $total,
+                'percent' => $total > 0 ? min(100, round($completed / $total * 100, 1)) : 0,
+                'speed' => (int) $speed,
+                'eta' => $speed > 0 && $total > $completed ? (int) (($total - $completed) / $speed) : null,
+            ]);
+            if ($now - $lastWrite > 0.7) {
+                $lastWrite = $now;
+                OllamaPulls::put($provider->id, $this->model, $state);
+
+                return ! OllamaPulls::cancelled($provider->id, $this->model);
+            }
+
+            return true;
+        };
+
         try {
-            $ollama->pullWithProgress($provider->url ?: 'http://127.0.0.1:11434', $this->model,
-                function (string $status, int $completed, int $total) use (&$state, &$lastWrite, &$samples, $provider) {
-                    $now = microtime(true);
-                    $samples[] = [$now, $completed];
-                    $samples = array_values(array_filter($samples, fn ($s) => $now - $s[0] <= 8));
-                    $speed = count($samples) > 1 && $now > $samples[0][0] ? max(0, ($completed - $samples[0][1]) / ($now - $samples[0][0])) : 0;
-                    $state = array_merge($state, [
-                        'state' => str_starts_with($status, 'verifying') || str_starts_with($status, 'writing') ? 'verifying' : 'downloading',
-                        'status' => $status,
-                        'completed' => $completed,
-                        'total' => $total,
-                        'percent' => $total > 0 ? min(100, round($completed / $total * 100, 1)) : 0,
-                        'speed' => (int) $speed,
-                        'eta' => $speed > 0 && $total > $completed ? (int) (($total - $completed) / $speed) : null,
-                    ]);
-                    if ($now - $lastWrite > 0.7) {
-                        $lastWrite = $now;
-                        OllamaPulls::put($provider->id, $this->model, $state);
-
-                        return ! OllamaPulls::cancelled($provider->id, $this->model);
-                    }
-
-                    return true;
-                });
+            try {
+                $ollama->pullWithProgress($provider->url ?: OllamaService::candidateUrls()[0], $this->model, $onProgress);
+            } catch (Throwable $e) {
+                // Ollama did not answer at the saved address: try the usual places once.
+                $other = OllamaService::isUnreachable($e) ? $ollama->findAnother($provider->url) : null;
+                if (! $other) {
+                    throw $e;
+                }
+                $provider->url = $other;
+                $provider->save();
+                $ollama->pullWithProgress($other, $this->model, $onProgress);
+            }
 
             $models = $provider->models ?? [];
             if ($this->model !== $provider->default_model && ! in_array($this->model, $models, true)) {
@@ -70,7 +83,7 @@ class PullOllamaModel implements ShouldQueue
             $cancelled = OllamaPulls::cancelled($provider->id, $this->model);
             OllamaPulls::put($provider->id, $this->model, array_merge($state, [
                 'state' => $cancelled ? 'cancelled' : 'failed',
-                'error' => $cancelled ? null : mb_substr($e->getMessage(), 0, 200),
+                'error' => $cancelled ? null : OllamaErrors::explain($e, "download of {$this->model}")['message'],
             ]));
             OllamaPulls::clearCancel($provider->id, $this->model);
         }

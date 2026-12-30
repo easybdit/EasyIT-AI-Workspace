@@ -14,7 +14,10 @@ $values = [
     'APP_URL' => 'http://localhost',
     'LOG_LEVEL' => 'warning',
     'EASYIT_MODE' => 'selfhosted',
-    'EASYIT_ALLOW_REGISTRATION' => 'true',
+    // One person on one computer: the first account owns it, and others join by invite.
+    'EASYIT_ALLOW_REGISTRATION' => 'false',
+    // The desktop app only listens on this computer, so no setup code is needed.
+    'EASYIT_SETUP_CODE' => 'false',
     'NATIVEPHP_APP_VERSION' => $version,
     'NATIVEPHP_UPDATER_ENABLED' => 'false',
 ];

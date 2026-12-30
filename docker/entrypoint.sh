@@ -1,7 +1,7 @@
 #!/bin/sh
 # EasyIT AI Workspace container start-up.
 #
-# One command is enough:  docker run -d -p 8080:8080 -v easyit-ai:/app/storage ghcr.io/easybdit/easyit-ai-workspace
+# One command is enough:  docker run -d -p 127.0.0.1:8080:8080 -v easyit-ai:/app/storage ghcr.io/easybdit/easyit-ai-workspace
 # With no settings it uses SQLite inside the volume, makes and keeps its own APP_KEY,
 # migrates, and runs the queue worker and scheduler in the same container.
 # docker compose (MySQL, separate worker containers) sets its own values and skips this.
@@ -39,6 +39,8 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   php artisan storage:link >/dev/null 2>&1 || true
 fi
 php artisan config:cache >/dev/null
+# A fresh install: show the one-time code for the owner account (also: docker exec <name> php artisan easyit:setup-code).
+php artisan easyit:setup-code || true
 php artisan route:cache >/dev/null
 php artisan view:cache >/dev/null
 

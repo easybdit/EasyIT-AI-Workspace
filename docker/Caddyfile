@@ -5,6 +5,9 @@
 
 {$SERVER_NAME::8080} {
 	root * /app/public
+	# Uploaded files are never run as PHP.
+	@storage_scripts path_regexp ^/storage/.*\.(php[0-9]?|phtml|phar|phps|pht)$
+	respond @storage_scripts 404
 	encode zstd gzip
 	# Chat replies stream as server-sent events: send each piece at once.
 	@sse header Accept text/event-stream

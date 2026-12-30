@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -15,20 +17,95 @@ class OllamaService
         'http://ollama:11434',
     ];
 
+    /** True when this app runs inside a Docker container, where 127.0.0.1 is the container itself. */
+    public static function inDocker(): bool
+    {
+        return filter_var(config('workspace.in_docker'), FILTER_VALIDATE_BOOLEAN) || is_file('/.dockerenv');
+    }
+
+    /**
+     * The usual places Ollama answers, best first: inside Docker the Ollama container
+     * and then the computer running Docker; otherwise this computer.
+     */
+    public static function candidateUrls(): array
+    {
+        $usual = self::inDocker()
+            ? ['http://ollama:11434', 'http://host.docker.internal:11434', 'http://127.0.0.1:11434']
+            : ['http://127.0.0.1:11434', 'http://localhost:11434', 'http://host.docker.internal:11434', 'http://ollama:11434'];
+
+        return array_values(array_unique(array_filter([self::clean(config('workspace.ollama_url')), ...$usual])));
+    }
+
+    /** True for an empty address or one of the usual ones, which the app may replace by one that works. */
+    public static function isUsualUrl(?string $url): bool
+    {
+        $url = self::clean($url);
+
+        return $url === null || in_array($url, [...self::CANDIDATE_URLS, ...self::candidateUrls()], true);
+    }
+
+    public static function clean(?string $url): ?string
+    {
+        $url = trim((string) $url);
+
+        return $url === '' ? null : rtrim($url, '/');
+    }
+
+    public function reachable(string $url, int $timeout = 2): bool
+    {
+        try {
+            return Http::timeout($timeout)->connectTimeout($timeout)->get(rtrim($url, '/').'/api/tags')->successful();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public function detect(): ?array
     {
-        foreach (array_unique(array_filter([config('workspace.ollama_url'), ...self::CANDIDATE_URLS])) as $url) {
+        $cached = Cache::get('ollama.url');
+        foreach (array_unique(array_filter([$cached, ...self::candidateUrls()])) as $url) {
             try {
-                $res = Http::timeout(2)->get("{$url}/api/tags");
+                $res = Http::timeout(2)->connectTimeout(2)->get("{$url}/api/tags");
                 if ($res->successful()) {
+                    Cache::put('ollama.url', $url, now()->addMinutes(10));
+
                     return ['url' => $url, 'models' => array_column($res->json('models') ?? [], 'name')];
                 }
             } catch (\Throwable) {
                 // try the next address
             }
         }
+        Cache::forget('ollama.url');
 
         return null;
+    }
+
+    /**
+     * An address where Ollama answers, other than the saved one, or null.
+     * A custom address the admin typed is never swapped for another.
+     */
+    public function findAnother(?string $saved): ?string
+    {
+        if (! self::isUsualUrl($saved)) {
+            return null;
+        }
+        $found = $this->detect();
+
+        return $found && $found['url'] !== self::clean($saved) ? $found['url'] : null;
+    }
+
+    /** Is this error Ollama not answering at that address (not running, or not reachable)? */
+    public static function isUnreachable(\Throwable|string $e): bool
+    {
+        $msg = strtolower(is_string($e) ? $e : $e->getMessage());
+
+        foreach (['connection refused', 'could not resolve', 'curl error 6', 'curl error 7', 'failed to connect', 'connection timed out', 'no route to host', 'name or service not known', 'actively refused', 'failed to open stream', 'connectexception'] as $needle) {
+            if (str_contains($msg, $needle)) {
+                return true;
+            }
+        }
+
+        return $e instanceof ConnectionException;
     }
 
     public function models(string $url): array

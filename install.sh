@@ -13,9 +13,13 @@
 #   EASYIT_DOCKER=1        use Docker only, never the no-Docker way
 #   EASYIT_PORT=8080       port to open in the browser
 #   EASYIT_IMAGE, EASYIT_NAME   Docker image and container name
-#   EASYIT_WITH_OLLAMA=1   (Docker way) also run Ollama in Docker, using an NVIDIA GPU when one is found
+#   EASYIT_WITH_OLLAMA=1   run Ollama in Docker next to the app (uses an NVIDIA GPU when one is found)
+#   EASYIT_WITH_OLLAMA=0   do not install or start Ollama (cloud models only, or Ollama elsewhere)
+#   (not set)              use Ollama if it already runs here; otherwise Linux runs it in Docker
+#                          (or installs it, without Docker) and macOS points to the Ollama app
 #   EASYIT_HOME            (no-Docker way) install folder, default ~/.easyit-ai-workspace
-#   EASYIT_LISTEN=0.0.0.0  (no-Docker way) let other computers on your network open it (default: this computer only)
+#   EASYIT_YES=1           skip the "Continue?" question after the check of this computer
+#   EASYIT_LISTEN=0.0.0.0  let other computers on your network open it (default: this computer only)
 #   curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh | EASYIT_NATIVE=1 bash
 set -euo pipefail
 
@@ -44,9 +48,96 @@ ask() {
   case "$answer" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 
+has_tty() { { exec 3</dev/tty; } 2>/dev/null && exec 3<&-; }
+
 open_browser() {
   command -v open >/dev/null 2>&1 && open "$1" >/dev/null 2>&1 && return 0
   command -v xdg-open >/dev/null 2>&1 && xdg-open "$1" >/dev/null 2>&1 || true
+}
+
+# Opens the app. On a fresh install it opens the sign-up page with the one-time setup
+# code filled in, so only the person who ran the installer can become the owner.
+open_app() {
+  local code="${1:-}"
+  if printf '%s' "$code" | grep -Eq '^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$'; then
+    echo "    Create your owner account now. Setup code: ${code}"
+    echo "    (To see the code again: php artisan easyit:setup-code)"
+    open_browser "${URL}/register?setup=${code}"
+  else
+    open_browser "$URL"
+  fi
+}
+
+# Prints the address other computers in the office can open.
+show_lan_address() {
+  local ips=""
+  if command -v hostname >/dev/null 2>&1 && hostname -I >/dev/null 2>&1; then ips="$(hostname -I)"; fi
+  if [ -z "$ips" ] && command -v ipconfig >/dev/null 2>&1; then ips="$(ipconfig getifaddr en0 2>/dev/null || true)"; fi
+  for ip in $ips; do
+    case "$ip" in 127.*|169.254.*|*:*) ;; *) echo "    Other computers in the office can open: http://${ip}:${PORT}" ;; esac
+  done
+}
+
+# ---------------------------------------------------------------- Ollama (free local AI)
+
+host_ollama() { curl -fs --max-time 3 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; }
+
+# Is the host's Ollama listening only on 127.0.0.1, where Docker containers cannot reach it?
+ollama_local_only() {
+  command -v ss >/dev/null 2>&1 || return 1
+  ss -ltn 2>/dev/null | grep -q ':11434 ' || return 1
+  ! ss -ltn 2>/dev/null | grep ':11434 ' | grep -qE '(0\.0\.0\.0|\*|\[::\]):11434'
+}
+
+# Lets Docker reach the Ollama service on this Linux computer (OLLAMA_HOST=0.0.0.0).
+open_linux_ollama() {
+  command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files ollama.service >/dev/null 2>&1 || return 1
+  say "Letting Docker reach Ollama (sets OLLAMA_HOST=0.0.0.0, asks for your password)"
+  sudo mkdir -p /etc/systemd/system/ollama.service.d &&
+    printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0"\n' | sudo tee /etc/systemd/system/ollama.service.d/easyit.conf >/dev/null &&
+    sudo systemctl daemon-reload && sudo systemctl restart ollama || return 1
+  for _ in $(seq 1 15); do host_ollama && return 0; sleep 1; done
+  return 1
+}
+
+# Sets OLLAMA_PLAN to host (Ollama on this computer), bundled (Ollama in Docker) or none.
+ollama_plan() {
+  local docker_way="$1"
+  OLLAMA_PLAN=none
+  if [ "${EASYIT_WITH_OLLAMA:-}" = "1" ] && [ "$docker_way" = "1" ]; then OLLAMA_PLAN=bundled; return; fi
+  if host_ollama; then
+    say "Ollama is already running on this computer: the app will use it"
+    OLLAMA_PLAN=host
+    if [ "$docker_way" = "1" ] && [ "$(uname -s)" = "Linux" ] && ollama_local_only; then
+      echo "Docker cannot reach this Ollama yet: it only listens on this computer."
+      echo "The fix lets Docker reach it (other computers on your network can then reach it too, unless a firewall blocks port 11434)."
+      if ask "Change the Ollama setting? (No = run a separate Ollama in Docker) [Y/n]" y && open_linux_ollama; then
+        OLLAMA_PLAN=host
+      else
+        OLLAMA_PLAN=bundled
+      fi
+    fi
+    return
+  fi
+  [ "${EASYIT_WITH_OLLAMA:-}" = "0" ] && return
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "For free local AI on a Mac, install the Ollama app from https://ollama.com/download (it uses the Apple GPU)."
+    if [ "$docker_way" = "1" ] && [ "${EASYIT_WITH_OLLAMA:-}" != "1" ] && ask "Run Ollama inside Docker for now instead (much slower on a Mac)? [y/N]" n; then OLLAMA_PLAN=bundled; fi
+    return
+  fi
+  if [ "$docker_way" = "1" ]; then
+    say "Ollama (free local AI) is not installed: starting it in Docker next to the app"
+    OLLAMA_PLAN=bundled
+    return
+  fi
+  # Without a terminal to answer (for example an automated run), only install when asked to.
+  if [ "${EASYIT_WITH_OLLAMA:-}" = "1" ] || { has_tty && ask "Ollama (free local AI) is not installed. Install it now with its official installer (asks for your password)? [Y/n]" y; }; then
+    say "Installing Ollama"
+    if curl -fsSL https://ollama.com/install.sh | sh; then
+      for _ in $(seq 1 15); do host_ollama && { OLLAMA_PLAN=host; return; }; sleep 1; done
+    fi
+    echo "Ollama could not be installed. You can install it later from https://ollama.com"
+  fi
 }
 
 # ---------------------------------------------------------------- Docker way
@@ -56,12 +147,9 @@ install_docker() {
   docker pull "$IMAGE" || docker image inspect "$IMAGE" >/dev/null 2>&1 \
     || fail "Could not download ${IMAGE}. Check the internet connection (a private image needs: docker login ghcr.io)."
 
+  ollama_plan 1
   NET_ARGS=()
-  if [ "${EASYIT_WITH_OLLAMA:-0}" = "1" ]; then
-    if [ "$(uname -s)" = "Darwin" ]; then
-      echo "    Note: on a Mac, Ollama in Docker cannot use the Apple GPU and is much slower."
-      echo "    Installing the Ollama app from https://ollama.com is the better choice there."
-    fi
+  if [ "$OLLAMA_PLAN" = "bundled" ]; then
     docker network inspect easyit-net >/dev/null 2>&1 || docker network create easyit-net >/dev/null
     GPU=()
     if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
@@ -74,33 +162,46 @@ install_docker() {
     docker run -d --name easyit-ollama --restart unless-stopped --network easyit-net --network-alias ollama \
       -v easyit-ollama:/root/.ollama ${GPU[@]+"${GPU[@]}"} ollama/ollama:latest >/dev/null
     NET_ARGS=(--network easyit-net -e OLLAMA_URL=http://ollama:11434)
+  elif [ "$OLLAMA_PLAN" = "host" ]; then
+    NET_ARGS=(-e OLLAMA_URL=http://host.docker.internal:11434)
   fi
 
+  local was_lan=0
   if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then
+    docker port "$NAME" 8080 2>/dev/null | grep -q '0\.0\.0\.0' && was_lan=1
+    # Keep a backup inside the data volume before swapping the container (Health page > Backups).
+    docker exec "$NAME" php artisan easyit:backup >/dev/null 2>&1 && say "Made a backup first (Health page > Backups)"
     say "Replacing the old container (your data is kept)"
     docker rm -f "$NAME" >/dev/null
   fi
 
+  # This computer only, unless EASYIT_LISTEN=0.0.0.0 asks for the office network too.
+  local publish="127.0.0.1:${PORT}:8080"
+  [ "${EASYIT_LISTEN:-}" = "0.0.0.0" ] && publish="${PORT}:8080"
   say "Starting EasyIT AI Workspace on port ${PORT}"
   docker run -d --name "$NAME" --restart unless-stopped \
-    -p "${PORT}:8080" \
+    -p "$publish" \
     -v easyit-ai:/app/storage \
     -e APP_URL="$URL" \
     --add-host=host.docker.internal:host-gateway \
-    ${NET_ARGS[@]+"${NET_ARGS[@]}"} "$IMAGE" >/dev/null
+    ${NET_ARGS[@]+"${NET_ARGS[@]}"} "$IMAGE" >/dev/null \
+    || fail "Docker could not start EasyIT AI Workspace. Most often Docker is still starting, or port ${PORT} is in use. Wait a minute and run the install command again."
 
   say "Waiting for it to be ready"
   for _ in $(seq 1 60); do
     if curl -fs "${URL}/up" >/dev/null 2>&1; then
       say "Ready: ${URL}"
-      echo "    The first account you create becomes the owner."
-      if [ "${EASYIT_WITH_OLLAMA:-0}" = "1" ]; then
-        echo "    Ollama runs in Docker too. The setup page will suggest models for this computer."
-      elif ! curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-        echo "    For free local AI, install Ollama from https://ollama.com (the setup page finds it),"
-        echo "    or run this installer again with EASYIT_WITH_OLLAMA=1 to start Ollama in Docker."
+      if [ "$OLLAMA_PLAN" != "none" ]; then
+        echo "    Ollama is ready. The setup page suggests models that fit this computer."
+      else
+        echo "    For free local AI later, install Ollama from https://ollama.com (the setup page finds it)."
       fi
-      open_browser "$URL"
+      if [ "$publish" = "${PORT}:8080" ]; then
+        show_lan_address
+      elif [ "$was_lan" = "1" ]; then
+        echo "    Now open on this computer only. To let other computers in again, run the install command with EASYIT_LISTEN=0.0.0.0"
+      fi
+      open_app "$(docker exec "$NAME" php artisan easyit:setup-code --plain 2>/dev/null | tr -d '\r\n ')"
       exit 0
     fi
     sleep 2
@@ -214,7 +315,7 @@ case "${1:-}" in
   status) if is_running; then echo "Running: $URL"; else echo "Not running. Start it with: easyit-ai start"; fi ;;
   open) start && { command -v open >/dev/null 2>&1 && open "$URL" || xdg-open "$URL" >/dev/null 2>&1 || echo "Open $URL"; } ;;
   logs) tail -n 50 -f "$LOGS/laravel.log" "$LOGS/web.log" "$LOGS/worker.log" ;;
-  update) EASYIT_HOME="$HOME_DIR" EASYIT_PORT="$PORT" EASYIT_NATIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh)" ;;
+  update) EASYIT_HOME="$HOME_DIR" EASYIT_PORT="$PORT" EASYIT_LISTEN="${LISTEN:-127.0.0.1}" EASYIT_YES=1 EASYIT_NATIVE=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh)" ;;
   uninstall)
     stop || true
     if has_service; then systemctl --user disable easyit-ai >/dev/null 2>&1 || true; fi
@@ -317,6 +418,8 @@ install_native() {
   set_env "$env" LOG_LEVEL warning
   set_env "$env" DB_CONNECTION sqlite
   set_env "$env" DB_DATABASE "\"$old/storage/app/database.sqlite\""
+  # Sign-up stays closed: people join with an invite link (EASYIT_ALLOW_REGISTRATION=true opens it).
+  if [ "${EASYIT_ALLOW_REGISTRATION:-}" = "true" ]; then set_env "$env" EASYIT_ALLOW_REGISTRATION true; else set_env "$env" EASYIT_ALLOW_REGISTRATION false; fi
   if [ "$first" = "1" ] || ! grep -q '^APP_KEY=base64:' "$env"; then
     ( cd "$old" && "$PHP_BINARY" artisan key:generate --force --no-interaction >/dev/null )
   fi
@@ -358,20 +461,114 @@ Categories=Office;Utility;
 DESK
   fi
 
+  ollama_plan 0
+
   say "Starting EasyIT AI Workspace"
   "$EASYIT_HOME/easyit-ai" start || fail "It did not start. See the logs with: $EASYIT_HOME/easyit-ai logs"
   say "Ready: http://localhost:${PORT}"
-  echo "    The first account you create becomes the owner."
   echo "    Control it with: easyit-ai start | stop | status | update | uninstall"
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "    (or $EASYIT_HOME/easyit-ai if the easyit-ai command is not found)";; esac
-  if ! curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
-    echo "    For free local AI, install Ollama from https://ollama.com (the setup page finds it)."
+  if [ "$OLLAMA_PLAN" = "none" ]; then
+    echo "    For free local AI later, install Ollama from https://ollama.com (the setup page finds it)."
   fi
-  open_browser "http://localhost:${PORT}"
+  [ "$listen" = "0.0.0.0" ] && show_lan_address
+  URL="http://localhost:${PORT}"
+  open_app "$( cd "$EASYIT_HOME/app" && "$PHP_BINARY" artisan easyit:setup-code --plain 2>/dev/null | tr -d '\r\n ' )"
   exit 0
 }
 
+# ---------------------------------------------------------------- Check this computer first
+
+port_free() {
+  local p="$1"
+  if command -v ss >/dev/null 2>&1; then ! ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${p}\$"; return; fi
+  if command -v lsof >/dev/null 2>&1; then ! lsof -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; return; fi
+  ! (exec 3<>/dev/tcp/127.0.0.1/"$p") 2>/dev/null
+}
+
+check() { # check ok|warn|miss|info NAME DETAIL
+  local mark color
+  case "$1" in ok) mark='[ OK ]'; color='32' ;; warn) mark='[ !! ]'; color='33' ;; miss) mark='[ -- ]'; color='31' ;; *) mark='[ .. ]'; color='37' ;; esac
+  printf '  \033[%sm%s\033[0m %-16s %s\n' "$color" "$mark" "$2" "$3"
+}
+
+# Looks at the computer and says what is there, what is missing and what will be installed,
+# before anything changes. May move to a free port. Stops if the person says no.
+preflight() {
+  local os ram=0 free_gb gpu docker_ok=0 docker_there=0
+  echo
+  printf '\033[1;35mChecking this computer before installing (nothing is changed yet):\033[0m\n'
+  os="$(uname -s)"
+  if [ "$os" = "Darwin" ]; then
+    check ok "System" "macOS $(sw_vers -productVersion 2>/dev/null) ($(uname -m))"
+    ram="$(sysctl -n hw.memsize 2>/dev/null || true)"; ram=$(( ${ram:-0} / 1073741824 ))
+  else
+    check ok "System" "$( (. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME") || echo Linux) ($(uname -m))"
+    ram="$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || true)"; ram=$(( ${ram:-0} / 1048576 ))
+  fi
+  if [ "$ram" -ge 8 ]; then check ok "Memory (RAM)" "${ram} GB"
+  elif [ "$ram" -ge 4 ]; then check warn "Memory (RAM)" "${ram} GB: small AI models only (for example gemma3:1b)"
+  else check warn "Memory (RAM)" "${ram} GB: local AI will be very slow; cloud models work fine"; fi
+
+  free_gb="$(df -Pk "$([ -d "$HOME" ] && echo "$HOME" || echo /)" 2>/dev/null | awk 'NR==2 {print $4}' || true)"; free_gb=$(( ${free_gb:-0} / 1048576 ))
+  if [ "$free_gb" -ge 10 ]; then check ok "Free disk space" "${free_gb} GB"
+  else check warn "Free disk space" "${free_gb} GB: the app needs about 2 GB, each AI model 1 to 5 GB more"; fi
+
+  if command -v nvidia-smi >/dev/null 2>&1 && gpu="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)" && [ -n "$gpu" ]; then
+    check ok "Graphics card" "$gpu (NVIDIA: AI runs faster)"
+  elif [ "$os" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then
+    check ok "Graphics card" "Apple Silicon (the Ollama app uses it)"
+  else
+    check info "Graphics card" "none found: AI runs on the processor, small models are best"
+  fi
+
+  if command -v docker >/dev/null 2>&1 || [ -d /Applications/Docker.app ]; then docker_there=1; fi
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then docker_ok=1; fi
+  if [ "$docker_ok" = 1 ]; then check ok "Docker" "installed and running"
+  elif [ "$docker_there" = 1 ]; then check warn "Docker" "installed, not running"
+  else check miss "Docker" "not installed: the app can be installed without Docker"; fi
+
+  if curl -fs --max-time 2 "${URL}/up" >/dev/null 2>&1; then
+    check ok "Port ${PORT}" "used by EasyIT AI Workspace: it will be updated"
+  elif port_free "$PORT"; then
+    check ok "Port ${PORT}" "free"
+  else
+    local next="" p
+    for p in $(seq $((PORT + 1)) $((PORT + 20))); do port_free "$p" && { next="$p"; break; }; done
+    if [ -n "$next" ]; then
+      check warn "Port ${PORT}" "used by another program: using port ${next} instead"
+      PORT="$next"; URL="http://localhost:${PORT}"
+    else
+      check miss "Port ${PORT}" "used by another program: run again with EASYIT_PORT set to a free port"
+    fi
+  fi
+
+  if host_ollama; then check ok "Ollama" "running: the app will use it"
+  elif command -v ollama >/dev/null 2>&1; then check warn "Ollama" "installed, not running: start it (ollama serve, or open the app)"
+  elif [ "${EASYIT_WITH_OLLAMA:-}" = "0" ]; then check info "Ollama" "not installed (skipped: cloud models only)"
+  else check miss "Ollama" "not installed: the installer sets it up or tells you how"; fi
+
+  local tool
+  for tool in curl tar; do command -v "$tool" >/dev/null 2>&1 && check ok "$tool" "found" || check miss "$tool" "missing: install it first"; done
+
+  echo
+  printf '\033[1;35mWhat will be installed:\033[0m\n'
+  if [ "${EASYIT_NATIVE:-0}" = "1" ] || [ "$docker_ok" = 0 ]; then
+    echo "  - FrankenPHP (PHP in one file) and the app, in ${EASYIT_HOME} (no Docker needed), plus the easyit-ai command"
+  else
+    echo "  - The app in Docker (image ${IMAGE}), data kept in the Docker volume easyit-ai"
+  fi
+  if ! host_ollama && [ "${EASYIT_WITH_OLLAMA:-}" != "0" ]; then echo "  - Ollama (free local AI), as the next steps explain"; fi
+  echo "  - Then it opens http://localhost:${PORT} in your browser"
+  echo
+  [ "${EASYIT_YES:-0}" = "1" ] && return 0
+  has_tty || return 0
+  ask "Continue? [Y/n]" y || { echo "Nothing was changed."; exit 0; }
+}
+
 # ---------------------------------------------------------------- Which way
+
+preflight
 
 if [ "${EASYIT_NATIVE:-0}" = "1" ]; then
   install_native

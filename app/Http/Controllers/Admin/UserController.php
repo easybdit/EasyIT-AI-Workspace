@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ApiToken;
 use App\Models\AuditLog;
 use App\Models\TeamInvite;
 use App\Models\User;
 use App\Services\SpendGuard;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -97,8 +99,12 @@ class UserController extends Controller
             'monthly_limit_usd' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ]);
         if (isset($data['role'])) {
-            abort_if($data['role'] === 'owner' && $request->user()->roleIn() !== 'owner', 403, 'Only an owner can make another owner.');
+            $current = $user->roleIn($team);
+            $iAmOwner = $request->user()->roleIn() === 'owner';
+            abort_if($data['role'] === 'owner' && ! $iAmOwner, 403, 'Only an owner can make another owner.');
+            abort_if($current === 'owner' && $data['role'] !== 'owner' && ! $iAmOwner, 403, "Only an owner can change an owner's role.");
             abort_if($user->id === $request->user()->id && $data['role'] !== $request->user()->roleIn(), 422, 'You cannot change your own role.');
+            abort_if($current === 'owner' && $data['role'] !== 'owner' && $this->ownerCount($team) <= 1, 422, 'The team needs at least one owner. Make someone else owner first.');
             $team->users()->updateExistingPivot($user->id, ['role' => $data['role']]);
         }
         if (array_key_exists('monthly_limit_usd', $data)) {
@@ -113,10 +119,24 @@ class UserController extends Controller
     {
         $team = $request->user()->currentTeam;
         abort_if($user->id === $request->user()->id, 422, 'You cannot remove yourself.');
-        abort_if($team->users()->where('users.id', $user->id)->wherePivot('role', 'owner')->exists() && $request->user()->roleIn() !== 'owner', 403);
+        $isOwner = $team->users()->where('users.id', $user->id)->wherePivot('role', 'owner')->exists();
+        abort_if($isOwner && $request->user()->roleIn() !== 'owner', 403, 'Only an owner can remove an owner.');
+        abort_if($isOwner && $this->ownerCount($team) <= 1, 422, 'The team needs at least one owner.');
         $team->users()->detach($user->id);
+
+        // Their API keys for this team stop working, and if this was their last team
+        // they are signed out everywhere.
+        ApiToken::withoutGlobalScopes()->where('team_id', $team->id)->where('user_id', $user->id)->delete();
+        if (! $user->teams()->exists() && config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        }
         AuditLog::record('member.removed', $user->email);
 
         return back();
+    }
+
+    protected function ownerCount($team): int
+    {
+        return $team->users()->wherePivot('role', 'owner')->count();
     }
 }

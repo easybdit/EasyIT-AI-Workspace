@@ -2,7 +2,7 @@
 # FrankenPHP serves PHP directly and streams replies without buffering.
 #
 # Quick start, no settings needed (SQLite, key and workers handled inside):
-#   docker run -d -p 8080:8080 -v easyit-ai:/app/storage --add-host=host.docker.internal:host-gateway \
+#   docker run -d -p 127.0.0.1:8080:8080 -v easyit-ai:/app/storage --add-host=host.docker.internal:host-gateway \
 #     --name easyit-ai --restart unless-stopped ghcr.io/easybdit/easyit-ai-workspace:latest
 
 FROM node:22-alpine AS assets
@@ -31,7 +31,7 @@ RUN chmod +x /usr/local/bin/entrypoint
 ENV APP_NAME="EasyIT AI Workspace" APP_ENV=production APP_DEBUG=false APP_URL=http://localhost:8080 \
     LOG_CHANNEL=stderr SERVER_NAME=:8080 \
     SESSION_DRIVER=database QUEUE_CONNECTION=database CACHE_STORE=database FILESYSTEM_DISK=local \
-    EASYIT_MODE=selfhosted EASYIT_ALLOW_REGISTRATION=false
+    EASYIT_MODE=selfhosted EASYIT_ALLOW_REGISTRATION=false EASYIT_IN_DOCKER=true
 VOLUME ["/app/storage"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
     CMD php -r 'exit(@file_get_contents("http://127.0.0.1:8080/up") === false ? 1 : 0);'

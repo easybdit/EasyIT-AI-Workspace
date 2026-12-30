@@ -185,6 +185,15 @@ class ChatService
         } catch (Throwable $e) {
             report($e);
             $message->update(['content' => $buffer, 'status' => 'error']);
+            // Ollama moved (for example the app now runs in Docker): remember the address that
+            // answers, so sending the message again works.
+            if ($provider?->driver === 'ollama' && OllamaService::isUnreachable($e)
+                && ($other = app(OllamaService::class)->findAnother($provider->url))) {
+                $provider->update(['url' => $other]);
+                $emit(['type' => 'error', 'message' => 'Ollama was found at a new address. Send your message again.', 'action' => null]);
+
+                return $message->fresh();
+            }
             $explained = ErrorExplainer::explain($e, $provider, $model, $user->isTeamAdmin());
             $emit(['type' => 'error', 'message' => $explained['message'], 'action' => $explained['action']]);
         }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\HardwareService;
 use App\Services\ProviderFactory;
+use App\Support\OllamaErrors;
 use App\Support\OllamaLibrary;
 use App\Support\OllamaPulls;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -59,7 +60,7 @@ class OllamaTest extends TestCase
         $this->actingAs($owner)->post("/admin/ollama/{$p->id}/pull", ['model' => 'nosuchmodel:1b']);
         $state = OllamaPulls::get($p->id, 'nosuchmodel:1b');
         $this->assertSame('failed', $state['state']);
-        $this->assertStringContainsString('file does not exist', $state['error']);
+        $this->assertSame(OllamaErrors::NO_MODEL, $state['error']);
         $this->assertNotContains('nosuchmodel:1b', $p->fresh()->models);
     }
 

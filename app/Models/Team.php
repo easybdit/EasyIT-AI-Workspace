@@ -35,7 +35,8 @@ class Team extends Model
         ],
         'models_by_role' => [],
         'signup' => [
-            'require_approval' => false,
+            // Self-hosted sign-ups without an invite wait for an admin (only when open sign-up is on).
+            'require_approval' => true,
         ],
     ];
 

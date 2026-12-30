@@ -41,10 +41,13 @@ class KnowledgeController extends Controller
         return redirect()->route('knowledge.show', $kb);
     }
 
-    public function show(KnowledgeBase $knowledgeBase)
+    public function show(Request $request, KnowledgeBase $knowledgeBase)
     {
+        abort_unless($knowledgeBase->canView($request->user()), 404);
+
         return Inertia::render('Knowledge/Show', [
             'knowledgeBase' => $knowledgeBase,
+            'canManage' => $knowledgeBase->canManage($request->user()) && $request->user()->canChat(),
             'documents' => $knowledgeBase->documents()->latest()->get(['id', 'name', 'size', 'status', 'error', 'chunk_count', 'created_at']),
             'extensions' => DocumentParser::EXTENSIONS,
             'maxKb' => config('workspace.max_upload_kb'),
@@ -53,7 +56,8 @@ class KnowledgeController extends Controller
 
     public function destroy(Request $request, KnowledgeBase $knowledgeBase)
     {
-        abort_unless($request->user()->isTeamAdmin() || $knowledgeBase->user_id === $request->user()->id, 403);
+        abort_unless($knowledgeBase->canView($request->user()), 404);
+        abort_unless($knowledgeBase->canManage($request->user()), 403);
         foreach ($knowledgeBase->documents as $doc) {
             Storage::disk(config('workspace.files_disk'))->delete($doc->path);
         }
@@ -65,7 +69,8 @@ class KnowledgeController extends Controller
 
     public function upload(Request $request, KnowledgeBase $knowledgeBase)
     {
-        abort_unless($request->user()->canChat(), 403);
+        abort_unless($knowledgeBase->canView($request->user()), 404);
+        abort_unless($request->user()->canChat() && $knowledgeBase->canManage($request->user()), 403, 'Only the person who made this knowledge base, or an admin, can add files to it.');
         $request->validate([
             'files' => ['required', 'array', 'max:20'],
             'files.*' => ['file', 'max:'.config('workspace.max_upload_kb'), 'extensions:'.implode(',', DocumentParser::EXTENSIONS)],
@@ -86,16 +91,18 @@ class KnowledgeController extends Controller
         return back()->with('success', 'Files uploaded. Indexing runs in the background.');
     }
 
-    public function reindex(Document $document)
+    public function reindex(Request $request, Document $document)
     {
+        $this->authorizeDocument($request, $document);
         $document->update(['status' => 'pending']);
         IndexDocument::dispatch($document->id);
 
         return back();
     }
 
-    public function destroyDocument(Document $document)
+    public function destroyDocument(Request $request, Document $document)
     {
+        $this->authorizeDocument($request, $document);
         Storage::disk(config('workspace.files_disk'))->delete($document->path);
         $document->delete();
 
@@ -104,8 +111,17 @@ class KnowledgeController extends Controller
 
     public function search(Request $request, KnowledgeBase $knowledgeBase, RagService $rag)
     {
+        abort_unless($knowledgeBase->canView($request->user()), 404);
         $q = $request->validate(['q' => ['required', 'string', 'max:1000']])['q'];
 
         return response()->json(['results' => $rag->search([$knowledgeBase->id], $q, 5)]);
+    }
+
+    /** Only the knowledge base's maker, a team admin, or (for chat files) the chat's owner may change its files. */
+    protected function authorizeDocument(Request $request, Document $document): void
+    {
+        $kb = KnowledgeBase::find($document->knowledge_base_id);
+        abort_unless($kb && $kb->canView($request->user()), 404);
+        abort_unless($request->user()->canChat() && $kb->canManage($request->user()), 403, 'Only the person who made this knowledge base, or an admin, can change its files.');
     }
 }

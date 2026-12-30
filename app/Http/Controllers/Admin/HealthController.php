@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Provider;
 use App\Services\HardwareService;
 use App\Services\OllamaService;
+use App\Support\Install;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
@@ -50,7 +51,7 @@ class HealthController extends Controller
         }
 
         $u = request()->user();
-        $canBackup = $u->is_super_admin || ($u->roleIn() === 'owner' && config('workspace.mode') === 'selfhosted');
+        $canBackup = Install::canManageBackups($u);
 
         return Inertia::render('Admin/Health', ['checks' => $checks, 'backups' => $canBackup ? BackupController::list() : null]);
     }
@@ -58,7 +59,7 @@ class HealthController extends Controller
     /** Is Ollama running the loaded models on the graphics card or only on the CPU? */
     protected function gpuCheck(Provider $p, OllamaService $ollama): array
     {
-        $running = rescue(fn () => $ollama->running($p->url ?: 'http://127.0.0.1:11434'), [], false);
+        $running = rescue(fn () => $ollama->running($p->url ?: OllamaService::candidateUrls()[0]), [], false);
         $name = "GPU use: {$p->name}";
         if (! $running) {
             return ['name' => $name, 'ok' => true, 'detail' => 'No model is loaded right now. Send one chat message, then check again.'];
@@ -77,7 +78,7 @@ class HealthController extends Controller
     protected function providerCheck(Provider $p): array
     {
         $url = rtrim($p->url ?: match ($p->driver) {
-            'ollama' => 'http://127.0.0.1:11434',
+            'ollama' => OllamaService::candidateUrls()[0],
             'openai' => 'https://api.openai.com/v1',
             'anthropic' => 'https://api.anthropic.com/v1',
             'gemini' => 'https://generativelanguage.googleapis.com',

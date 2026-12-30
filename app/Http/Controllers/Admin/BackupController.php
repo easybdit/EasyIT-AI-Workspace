@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Support\BackupRestorer;
+use App\Support\Install;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,7 @@ class BackupController extends Controller
     protected function ensureOwner(Request $request): void
     {
         $u = $request->user();
-        abort_unless($u->is_super_admin || ($u->roleIn() === 'owner' && config('workspace.mode') === 'selfhosted'), 403, 'Only the owner of this install can manage backups.');
+        abort_unless(Install::canManageBackups($u), 403, 'Only the owner of this install can manage backups.');
     }
 
     public static function list(): array
@@ -79,6 +80,8 @@ class BackupController extends Controller
         Auth::guard('web')->logout();
         $request->session()->invalidate();
 
-        return redirect()->route('login')->with('success', "Restored {$r['rows']} rows and {$r['files']} files. Please sign in again.");
+        $skipped = ($r['skipped'] ?? 0) > 0 ? " {$r['skipped']} files were left out because they are not allowed in a backup (for example scripts)." : '';
+
+        return redirect()->route('login')->with('success', "Restored {$r['rows']} rows and {$r['files']} files.{$skipped} Please sign in again.");
     }
 }

@@ -22,13 +22,37 @@ class SetupController extends Controller
     public function show(OllamaService $ollama, HardwareService $hw)
     {
         $hardware = $hw->detect();
+        $found = $ollama->detect();
 
         return Inertia::render('Admin/Setup', [
-            'ollama' => $ollama->detect(),
+            'checks' => self::checks($hardware, $found),
+            'ollama' => $found,
+            'ollamaUrl' => OllamaService::candidateUrls()[0],
+            'inDocker' => OllamaService::inDocker(),
             'hardware' => $hardware,
             'starterModels' => self::starterModels($hardware),
             'hasProviders' => Provider::exists(),
         ]);
+    }
+
+    /** What this computer has for local AI, shown as a short checklist before anything is installed. */
+    public static function checks(array $hardware, ?array $ollama): array
+    {
+        $ram = (float) ($hardware['ram_gb'] ?? 0);
+        $free = @disk_free_space(storage_path()) ?: 0;
+        $freeGb = round($free / 1073741824, 1);
+        $gpu = $hardware['gpu']['name'] ?? null;
+
+        return [
+            ['label' => 'Ollama (free local AI)', 'state' => $ollama ? 'ok' : 'missing',
+                'detail' => $ollama ? 'Found at '.$ollama['url'] : 'Not found yet. Install it from ollama.com, or run the install command again.'],
+            ['label' => 'Memory (RAM)', 'state' => $ram >= 8 ? 'ok' : ($ram >= 4 ? 'warn' : ($ram > 0 ? 'warn' : 'info')),
+                'detail' => $ram > 0 ? "{$ram} GB".($ram < 8 ? ': small models only, for example gemma3:1b' : '') : 'Unknown'],
+            ['label' => 'Free disk space', 'state' => $freeGb >= 10 ? 'ok' : 'warn',
+                'detail' => "{$freeGb} GB".($freeGb < 10 ? ': each model needs 1 to 5 GB' : '')],
+            ['label' => 'Graphics card', 'state' => $gpu ? 'ok' : 'info',
+                'detail' => $gpu ? $gpu : 'None found: answers come from the processor, so small models are best'],
+        ];
     }
 
     /** The recommended chat and file-search models first, then other models that fit. */

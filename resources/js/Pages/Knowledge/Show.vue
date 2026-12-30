@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import { useT } from '../../composables/useT';
-const props = defineProps({ knowledgeBase: Object, documents: Array, extensions: Array, maxKb: Number });
+const props = defineProps({ knowledgeBase: Object, documents: Array, extensions: Array, maxKb: Number, canManage: { type: Boolean, default: true } });
 const t = useT();
 const form = useForm({ files: [] });
 const q = ref('');
@@ -39,14 +39,15 @@ function size(b) {
                 <h1 class="text-2xl font-semibold">{{ knowledgeBase.name }}</h1>
                 <p class="text-sm text-slate-500">{{ knowledgeBase.description }}</p>
             </div>
-            <button class="btn btn-ghost text-red-600" @click="confirm(t('Delete this knowledge base and all its files?')) && router.delete(route('knowledge.destroy', knowledgeBase.id))">{{ t('Delete') }}</button>
+            <button v-if="canManage" class="btn btn-ghost text-red-600" @click="confirm(t('Delete this knowledge base and all its files?')) && router.delete(route('knowledge.destroy', knowledgeBase.id))">{{ t('Delete') }}</button>
         </div>
-        <div class="card mb-6">
+        <div v-if="canManage" class="card mb-6">
             <label class="mb-2 block font-semibold">{{ t('Upload files') }}</label>
             <input type="file" multiple :accept="extensions.map((e) => '.' + e).join(',')" @change="upload" :disabled="form.processing" />
             <p class="mt-2 text-xs text-slate-500">{{ extensions.join(', ') }} · {{ t('up to') }} {{ Math.round(maxKb / 1024) }} MB</p>
             <p v-for="(err, key) in form.errors" :key="key" class="text-sm text-red-600">{{ err }}</p>
         </div>
+        <p v-else class="mb-6 text-sm text-slate-500">{{ t('Only the person who made this knowledge base, or an admin, can add or remove files.') }}</p>
         <table class="mb-8 w-full text-sm">
             <thead class="text-left text-slate-500"><tr><th class="py-2">{{ t('File') }}</th><th>{{ t('Size') }}</th><th>{{ t('Status') }}</th><th>{{ t('Parts') }}</th><th></th></tr></thead>
             <tbody>
@@ -55,10 +56,11 @@ function size(b) {
                     <td>{{ size(d.size) }}</td>
                     <td>{{ t(d.status) }}</td>
                     <td>{{ d.chunk_count }}</td>
-                    <td class="space-x-2 text-right">
+                    <td v-if="canManage" class="space-x-2 text-right">
                         <button class="text-brand" @click="router.post(route('documents.reindex', d.id))">{{ t('Re-index') }}</button>
                         <button class="text-red-600" @click="router.delete(route('documents.destroy', d.id))">{{ t('Remove') }}</button>
                     </td>
+                    <td v-else></td>
                 </tr>
             </tbody>
         </table>

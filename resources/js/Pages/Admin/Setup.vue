@@ -5,11 +5,11 @@ import { useForm } from '@inertiajs/vue3';
 import AppLayout from '../../Layouts/AppLayout.vue';
 import AdminTabs from '../../Layouts/AdminTabs.vue';
 import { useT } from '../../composables/useT';
-const props = defineProps({ ollama: Object, starterModels: Array, hasProviders: Boolean, hardware: { type: Object, default: () => ({}) } });
+const props = defineProps({ checks: { type: Array, default: () => [] }, ollama: Object, ollamaUrl: String, inDocker: Boolean, starterModels: Array, hasProviders: Boolean, hardware: { type: Object, default: () => ({}) } });
 const t = useT();
 const choice = ref(props.ollama ? 'ollama' : 'cloud');
 const local = useForm({
-    url: props.ollama?.url || 'http://127.0.0.1:11434',
+    url: props.ollama?.url || props.ollamaUrl || 'http://127.0.0.1:11434',
     model: props.ollama?.models?.find((m) => !/embed|bge/.test(m)) || props.starterModels.find((m) => m.recommended && !m.embedding)?.name || 'llama3.2:3b',
     installed: props.ollama?.models || [],
     // Install the recommended models that are not on the computer yet.
@@ -33,10 +33,22 @@ const cloud = useForm({ driver: 'openai', api_key: '', model: '' });
             </button>
         </div>
 
+        <div v-if="checks.length" class="card mb-6">
+            <h2 class="mb-3 font-semibold">{{ t('What this computer has') }}</h2>
+            <ul class="space-y-2 text-sm">
+                <li v-for="c in checks" :key="c.label" class="flex items-start gap-2">
+                    <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+                        :class="{ 'bg-emerald-500': c.state === 'ok', 'bg-amber-500': c.state === 'warn', 'bg-red-500': c.state === 'missing', 'bg-slate-400': c.state === 'info' }">{{ c.state === 'ok' ? '✓' : c.state === 'missing' ? '✕' : '!' }}</span>
+                    <span><b>{{ t(c.label) }}</b>: {{ t(c.detail) }}</span>
+                </li>
+            </ul>
+        </div>
+
         <form v-if="choice === 'ollama'" class="card space-y-3" @submit.prevent="local.post(route('admin.setup.ollama'))">
             <p v-if="ollama" class="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400"><CheckCircle2 class="h-4 w-4" />{{ t('Ollama found at') }} {{ ollama.url }} {{ t('with') }} {{ ollama.models.length }} {{ t('models') }}.</p>
             <div v-else class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
-                {{ t('Ollama was not found. Install it from ollama.com on Windows, Mac or Linux, start it, then reload this page. Or enter its address below if it runs on another machine.') }}
+                <template v-if="inDocker">{{ t('Ollama was not found. Run the install command again: it can start Ollama for you. Or install the Ollama app from ollama.com, start it, and reload this page.') }}</template>
+                <template v-else>{{ t('Ollama was not found. Install it from ollama.com on Windows, Mac or Linux, start it, then reload this page. Or enter its address below if it runs on another machine.') }}</template>
             </div>
             <label class="block text-sm">{{ t('Ollama address') }}<input v-model="local.url" class="input mt-1" /></label>
             <label class="block text-sm">{{ t('Default model') }}

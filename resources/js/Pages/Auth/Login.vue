@@ -11,6 +11,8 @@ const form = useForm({ email: '', password: '', remember: false });
 
 <template>
     <GuestLayout :title="t('Welcome back')" :subtitle="`${t('Sign in to continue to')} ${page.props.brand.name}`">
+        <p v-if="page.props.flash?.error" class="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">{{ t(page.props.flash.error) }}</p>
+        <p v-else-if="page.props.flash?.success" class="mb-5 rounded-xl border border-[color:var(--brand-ring)] bg-[color:var(--brand-soft)] p-3.5 text-sm">{{ page.props.flash.success }}</p>
         <form class="space-y-5" @submit.prevent="form.post('/login', { onFinish: () => form.reset('password') })">
             <div>
                 <label class="mb-1.5 block text-sm font-medium" for="email">{{ t('Email') }}</label>

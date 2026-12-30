@@ -12,6 +12,7 @@ const props = defineProps({
     provider: Object,
     models: { type: Array, default: () => [] },
     error: String,
+    problem: { type: Object, default: null },
     version: String,
     running: { type: Array, default: () => [] },
     hardware: { type: Object, default: () => ({}) },
@@ -22,6 +23,17 @@ const props = defineProps({
     contextChoices: { type: Array, default: () => [2048, 4096, 8192, 16384, 32768] },
 });
 const t = useT();
+const showHelp = ref(false);
+const showBundled = ref(false);
+const retrying = ref(false);
+function retry() {
+    retrying.value = true;
+    router.reload({ onFinish: () => (retrying.value = false) });
+}
+const installCmd = {
+    windows: "$env:EASYIT_WITH_OLLAMA=1; irm https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.ps1 | iex",
+    unix: 'curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh | EASYIT_WITH_OLLAMA=1 bash',
+};
 
 // Live download progress, polled while anything is downloading.
 const live = ref([...props.downloads]);
@@ -142,8 +154,34 @@ const ctxLabel = (n) => `${n.toLocaleString()} ${t('tokens')}${n === 2048 ? ` ·
                 </p>
             </div>
         </div>
-        <div v-if="error" class="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
-            {{ error }} {{ t('On Linux with Docker, start Ollama with OLLAMA_HOST=0.0.0.0 so the app can reach it.') }}
+        <div v-if="error" class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100" role="alert">
+            <div class="flex items-start gap-3">
+                <Power class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">{{ t('Ollama is not running') }}</p>
+                    <p class="mt-1">{{ t(error) }}</p>
+                    <p v-if="problem?.tried?.length" class="mt-1 text-xs opacity-75">{{ t('Looked at') }}: <span class="font-mono">{{ problem.tried.join(', ') }}</span></p>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button class="btn btn-primary !py-1.5" :disabled="retrying" @click="retry"><RotateCcw />{{ retrying ? t('Checking…') : t('Try again') }}</button>
+                        <button class="btn btn-ghost !py-1.5" @click="showHelp = !showHelp">{{ t('How to start Ollama') }}</button>
+                        <button v-if="problem?.in_docker" class="btn btn-ghost !py-1.5" @click="showBundled = !showBundled">{{ t('Use the Ollama that comes with the app') }}</button>
+                    </div>
+                    <ol v-if="showHelp" class="mt-3 list-decimal space-y-1 pl-5">
+                        <li>{{ t('Install Ollama from ollama.com (Windows, Mac or Linux) if it is not installed.') }}</li>
+                        <li>{{ t('Open the Ollama app. On Windows and Mac it runs in the background, near the clock.') }}</li>
+                        <li v-if="problem?.in_docker">{{ t('On Linux, Docker can reach Ollama only after it is started with OLLAMA_HOST=0.0.0.0.') }}</li>
+                        <li v-if="problem?.custom_url">{{ t('This page uses the address saved for this provider. If Ollama moved, change it on the Providers page.') }}</li>
+                        <li>{{ t('Press Try again.') }}</li>
+                    </ol>
+                    <div v-if="showBundled" class="mt-3 space-y-2">
+                        <p>{{ t('Run the install command again with this setting. It starts Ollama in Docker next to the app and keeps your chats.') }}</p>
+                        <p class="text-xs font-semibold">Windows (PowerShell)</p>
+                        <pre class="overflow-x-auto rounded-lg bg-black/80 p-2 text-xs text-white">{{ installCmd.windows }}</pre>
+                        <p class="text-xs font-semibold">Mac / Linux</p>
+                        <pre class="overflow-x-auto rounded-lg bg-black/80 p-2 text-xs text-white">{{ installCmd.unix }}</pre>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- This computer + one-click install -->
@@ -170,6 +208,7 @@ const ctxLabel = (n) => `${n.toLocaleString()} ${t('tokens')}${n === 2048 ? ` ·
                 <button v-if="!recommendedInstalled" class="btn btn-primary mt-3 w-full justify-center" :disabled="!!error" @click="installRecommended"><Download />{{ t('Install both') }}</button>
                 <div v-else class="mt-3 flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-300"><Check class="h-4 w-4" />{{ t('Installed') }}</div>
             </div>
+            <p v-if="!hardware.gpu?.name" class="text-sm text-slate-600 dark:text-slate-300 md:col-span-2">{{ t('Without a graphics card, small models (1B to 4B) answer in a few seconds. Bigger models can take minutes per answer.') }}</p>
             <p class="text-xs text-slate-500 md:col-span-2">{{ t('Checked on the computer that runs this app. If Ollama runs on another computer, enter its RAM under Memory settings below.') }}</p>
         </div>
 
@@ -184,7 +223,7 @@ const ctxLabel = (n) => `${n.toLocaleString()} ${t('tokens')}${n === 2048 ? ` ·
                     <span v-else-if="d.state === 'verifying'" class="text-slate-500">{{ t('Checking the download…') }}</span>
                     <span v-else-if="d.state === 'done'" class="flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check class="h-4 w-4" />{{ t('Installed') }}</span>
                     <span v-else-if="d.state === 'cancelled'" class="text-slate-500">{{ t('Stopped') }}</span>
-                    <span v-else class="text-red-600">{{ d.error || t('Failed') }}</span>
+                    <span v-else class="text-red-600">{{ d.error ? t(d.error) : t('Failed') }}</span>
                     <span class="ml-auto flex items-center gap-2">
                         <span v-if="active(d)" class="font-semibold tabular-nums">{{ Math.floor(d.percent) }}%</span>
                         <button v-if="active(d)" class="btn-icon !h-7 !w-7" :title="t('Stop download')" :aria-label="t('Stop download')" @click="cancel(d.model)"><X class="!h-4 !w-4" /></button>

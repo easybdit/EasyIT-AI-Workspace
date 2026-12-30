@@ -25,7 +25,7 @@ const sampleProps = {
     'Admin/Mcp': { servers: [{ id: 1, name: 'H', url: 'https://x', tools: [{ name: 't', description: 'd' }], auto_approve: [], enabled: true }] },
     'Admin/Usage': { byUser: [{ user_id: 1, user: 'Md', calls: 3, cost_usd: 0.1 }], byModel: [], byDay: [{ day: '2026-12-29', tokens: 100, cost_usd: 0.01 }] },
     'Admin/Audit': { logs: { data: [{ id: 1, created_at: '2026-12-29', action: 'x', user: { name: 'Md' } }], links: [] } },
-    'Admin/Setup': { ollama: { url: 'http://127.0.0.1:11434', models: ['llama3.2:3b'] }, hardware: { ram_gb: 16, gpu: null }, starterModels: [{ name: 'qwen3:8b', size: 'about 5.2 GB', note: 'Strong', fit: 'cpu', recommended: true, embedding: false }, { name: 'bge-m3', size: 'about 1.2 GB', note: 'Files', fit: 'cpu', recommended: true, embedding: true }], hasProviders: false },
+    'Admin/Setup': { checks: [{ label: 'Ollama (free local AI)', state: 'ok', detail: 'Found at http://127.0.0.1:11434' }, { label: 'Graphics card', state: 'info', detail: 'None found' }], ollama: { url: 'http://127.0.0.1:11434', models: ['llama3.2:3b'] }, hardware: { ram_gb: 16, gpu: null }, starterModels: [{ name: 'qwen3:8b', size: 'about 5.2 GB', note: 'Strong', fit: 'cpu', recommended: true, embedding: false }, { name: 'bge-m3', size: 'about 1.2 GB', note: 'Files', fit: 'cpu', recommended: true, embedding: true }], hasProviders: false },
     'Admin/Ollama': { provider: { id: 1, name: 'O', url: 'u', default_model: 'gemma3:4b', embedding_model: 'bge-m3', options: { keep_alive: '30m' } }, models: [{ name: 'gemma3:4b', size_gb: 3.3 }, { name: 'custom:1b', size_gb: 1 }], error: null, version: '0.13.0',
         running: [{ name: 'gemma3:4b', size_gb: 4, gpu_percent: 50 }], hardware: { ram_gb: 16, gpu: { name: 'RTX 3060', vram_gb: 12 }, manual: false },
         library: [{ name: 'gemma3:4b', size: 3.3, min_ram: 8, tags: ['chat', 'bangla'], note: 'Bangla', fit: 'gpu', installed: true }, { name: 'qwen3:8b', size: 5.2, min_ram: 16, tags: ['chat'], note: 'x', fit: 'cpu', installed: false }, { name: 'qwen3:30b', size: 19, min_ram: 32, tags: ['chat'], note: 'big', fit: 'too_big', installed: false }],
@@ -67,6 +67,34 @@ describe('ollama page', () => {
         expect(text).toContain('custom:1b');
         // The default filter hides models that are too big for this computer.
         expect(text).not.toContain('qwen3:30b');
+    });
+
+    it('explains a stopped Ollama in plain words, with ways to fix it', async () => {
+        const props = structuredClone(sampleProps['Admin/Ollama']);
+        props.error = 'Ollama is not running, or this app cannot reach it. Start Ollama, then press Try again.';
+        props.problem = { code: 'not_running', url: 'http://127.0.0.1:11434', tried: ['http://ollama:11434', 'http://host.docker.internal:11434'], in_docker: true, custom_url: false };
+        props.models = [];
+        props.hardware = { ram_gb: 5.7, gpu: null, manual: false };
+        const w = mount(Ollama, { props });
+        const text = w.text();
+        expect(text).toContain('Ollama is not running');
+        expect(text).toContain('Try again');
+        expect(text).toContain('How to start Ollama');
+        expect(text).toContain('host.docker.internal');
+        expect(text).toContain('Without a graphics card');
+        expect(text).not.toMatch(/fopen|Guzzle|StreamHandler/);
+        const bundled = w.findAll('button').find((b) => b.text().includes('comes with the app'));
+        await bundled.trigger('click');
+        expect(w.text()).toContain('EASYIT_WITH_OLLAMA=1');
+    });
+});
+
+describe('setup page', () => {
+    it('shows what this computer has before anything is installed', () => {
+        const Setup = pages['../../resources/js/Pages/Admin/Setup.vue'].default;
+        const w = mount(Setup, { props: sampleProps['Admin/Setup'] });
+        expect(w.text()).toContain('What this computer has');
+        expect(w.text()).toContain('Found at http://127.0.0.1:11434');
     });
 });
 
