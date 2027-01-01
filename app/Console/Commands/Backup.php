@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\DesktopKey;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -55,7 +56,7 @@ class Backup extends Command
                 }
             }
         }
-        $zip->addFromString('README.txt', 'EasyIT AI Workspace backup made '.now()->toDateTimeString().".\nKeep APP_KEY from your .env with it: API keys in the database are encrypted with that key.\n");
+        $zip->addFromString('README.txt', 'EasyIT AI Workspace backup made '.now()->toDateTimeString().".\nKeep ".DesktopKey::whereToFind()." with it: API keys in the database are encrypted with that key.\n");
         $zip->close();
 
         $all = glob($dir.DIRECTORY_SEPARATOR.'backup-*.zip');

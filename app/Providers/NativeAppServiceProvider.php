@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\DesktopKey;
 use Illuminate\Support\Facades\Artisan;
 use Native\Desktop\Contracts\ProvidesPhpIni;
 use Native\Desktop\Facades\Menu;
@@ -20,6 +21,9 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     {
         // NativePHP also migrates when the app version changes; this covers a fresh database.
         Artisan::call('migrate', ['--force' => true]);
+
+        // Secrets saved by v0.1.4 used the key inside the installer; move them to this install's key.
+        rescue(fn () => DesktopKey::upgradeSecrets());
 
         Menu::create(
             Menu::app(),

@@ -7,6 +7,7 @@ use App\Models\ToolApproval;
 use App\Services\Rag\Chunker;
 use App\Services\Rag\LocalVectorStore;
 use App\Services\Rag\VectorStore;
+use App\Support\DesktopKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -15,6 +16,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        DesktopKey::register();
+
         $this->app->bind(VectorStore::class, LocalVectorStore::class);
         $this->app->bind(Chunker::class, fn () => new Chunker(
             (int) config('workspace.rag.chunk_words', 350),

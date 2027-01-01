@@ -155,6 +155,8 @@ Where the risk differs, the severity is given for **SH** (self-hosted, `EASYIT_M
 
 ## SEC-15 Desktop builds share one APP_KEY; new version, new key
 
+> **Fixed after v0.1.4** in `app/Support/DesktopKey.php`: saved secrets use a key made on each install. `key:generate` stays in CI because NativePHP signs its window events with the packaged `APP_KEY`.
+
 - **Severity:** Medium (needs a real update test to confirm the second half).
 - **Where:** `.github/workflows/desktop.yml:91-94`: `php scripts/desktop-env.php ...` then `php artisan key:generate --force` at **build** time; the `.env` with that key is packed into the installer. `config/nativephp.php` keeps each install's database in app-data.
 - **Risk:** Everyone who installs the same version has the same key. Anyone with the installer can decrypt saved API keys and 2FA secrets from a copied database file. Each new version is built with a new key, so after an update the previously saved provider keys and 2FA secrets probably cannot be decrypted ("The MAC is invalid"), and chat with cloud providers breaks.

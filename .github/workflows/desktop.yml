@@ -91,6 +91,8 @@ jobs:
       - name: Desktop settings
         run: |
           php scripts/desktop-env.php "${{ steps.version.outputs.value }}"
+          # This key only signs events between the window and PHP. Saved API keys use each
+          # install's own key (app/Support/DesktopKey.php), so a new key per build is fine.
           php artisan key:generate --force --no-interaction
 
       - name: Build the installer

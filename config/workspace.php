@@ -51,5 +51,12 @@ return [
         // 'gpt-6-luna' => ['in' => 0.10, 'out' => 0.40],
     ],
 
+    // Desktop app: the keys v0.1.4 installers shipped with. They are not secret (anyone with the
+    // installer has them) and only read what that version saved; see App\Support\DesktopKey.
+    'desktop_older_keys' => [
+        'base64:RSUAkDREjVFCMdua8ahDOK4sAWdQogLhaeEELqqvA5g=', // v0.1.4 Windows
+        'base64:zpKzweu5W8Hxp9mqKjtz6yWDPy1h4NosQ2T4uPqB+d0=', // v0.1.4 Linux
+    ],
+
     'locales' => ['en' => 'English', 'bn' => 'বাংলা'],
 ];

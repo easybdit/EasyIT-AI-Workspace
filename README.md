@@ -61,6 +61,11 @@ The installers are not code-signed yet, so the first time:
 
 The desktop app is for one person on one computer. For a team, use the Docker way.
 
+**Updating:** install the new version over the old one. From v0.1.5 on, each computer makes its own
+key for saved API keys and two-step sign-in, and keeps it across updates in the file
+`storage/app/.app_key` in the app's data folder. Keep a copy of that file with your backups: without
+it, a backup restored on another computer needs its API keys entered again.
+
 ### With Docker or without
 
 | | With Docker | Without Docker |

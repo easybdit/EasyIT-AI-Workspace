@@ -81,7 +81,7 @@ See ARC-06 (`retry_after` 90 s, one queue: a model download blocks file indexing
 ### OPS-05 Desktop app
 
 - Builds are unsigned (`.github/workflows/desktop.yml:7-13`), so SmartScreen and macOS Gatekeeper warn; documented in README.
-- One APP_KEY per build, new key each version (SEC-15): verify an update keeps saved API keys before releasing v0.1.4.
+- Fixed after v0.1.4 (SEC-15): each install has its own key for saved secrets (`app/Support/DesktopKey.php`). Still to do by hand before v0.1.5: save an API key in v0.1.4, install the new build over it, check chat still works.
 - Registration open in the desktop `.env` (`scripts/desktop-env.php:17`); fine for one person on one PC if the app listens on localhost only, which NativePHP does.
 - `local native:build` could not run in the earlier build sandbox, so no installer has been built and opened yet.
 

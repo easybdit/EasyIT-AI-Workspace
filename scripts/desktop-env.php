@@ -2,7 +2,8 @@
 
 // Writes the .env that goes inside the desktop app (used by .github/workflows/desktop.yml).
 //   php scripts/desktop-env.php 0.1.4
-// Each install still keeps its own database and files in the user's app-data folder.
+// Each install still keeps its own database and files in the user's app-data folder, and its own key
+// for saved API keys (App\Support\DesktopKey).
 
 $version = $argv[1] ?? '0.1.0';
 $env = file_get_contents(__DIR__.'/../.env.example');
