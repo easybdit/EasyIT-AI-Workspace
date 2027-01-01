@@ -10,8 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Desktop app: each computer has its own encryption key.** Saved API keys, MCP headers and two-step
   sign-in secrets were encrypted with a key inside the installer, the same for everyone and new in
   each version, so an update could make them unreadable. Now each install makes its own key on first
-  run and keeps it in the app's data folder. Secrets saved by v0.1.4 on Windows and Linux are moved
-  to the new key by themselves. Docker and no-Docker installs do not change.
+  run and keeps it in the app's data folder. Secrets saved by v0.1.4 are moved to the new key by
+  themselves. Docker and no-Docker installs do not change.
 
 ## [0.1.4] - 2027-01-02
 

@@ -56,6 +56,7 @@ return [
     'desktop_older_keys' => [
         'base64:RSUAkDREjVFCMdua8ahDOK4sAWdQogLhaeEELqqvA5g=', // v0.1.4 Windows
         'base64:zpKzweu5W8Hxp9mqKjtz6yWDPy1h4NosQ2T4uPqB+d0=', // v0.1.4 Linux
+        'base64:fvydryDurMg/uQGQjQa1NQk2uEAcHBU/770+1Td66cc=', // v0.1.4 macOS
     ],
 
     'locales' => ['en' => 'English', 'bn' => 'বাংলা'],
