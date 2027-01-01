@@ -8,6 +8,9 @@ Built with Laravel 13, Inertia and Vue 3 on top of
 [easybdit/laraveleasyai](https://packagist.org/packages/easybdit/laraveleasyai).
 MIT licensed. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
+**Download the desktop app** for Windows, macOS and Linux:
+**[latest release](https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest)** (the files are under Assets).
+
 **Contents:** [Install](#install) · [Desktop app](#desktop-app-windows-macos-linux) · [First run](#first-run) · [Connect AI models](#connect-ai-models) ·
 [Update, stop, uninstall](#update-stop-and-uninstall) · [Backups](#backups) ·
 [Troubleshooting](#troubleshooting) · [Bangla quick start](#bangla-quick-start) ·

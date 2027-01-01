@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.4] - 2027-01-02
+
 ### Security
 These come from the code audit in `docs/audit/` (roadmap items P0-1 to P0-7).
 - **Removed members lose access.** Someone removed from a self-hosted workspace no longer gets a new
@@ -77,6 +79,7 @@ These come from the code audit in `docs/audit/` (roadmap items P0-1 to P0-7).
 - README rewritten as a step-by-step guide: install with or without Docker, Docker Desktop and
   WSL on Windows, first run, connecting models, update, stop and uninstall, backups,
   troubleshooting, and a Bangla quick start.
+- README: a download link for the desktop app at the top.
 - Added this changelog.
 
 ## [0.1.3] - 2026-12-30
@@ -158,7 +161,8 @@ First public code.
 - One-command Docker install for Windows, macOS and Linux, Docker Compose with MySQL, and an
   Ubuntu server script.
 
-[Unreleased]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/easybdit/EasyIT-AI-Workspace/compare/v0.1.0...v0.1.1
