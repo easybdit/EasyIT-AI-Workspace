@@ -36,6 +36,8 @@ These come from the code audit in `docs/audit/` (roadmap items P0-1 to P0-7).
 - **Docker is local-only by default:** the installers publish the app on `127.0.0.1` (this computer).
   `EASYIT_LISTEN=0.0.0.0` opens it to the office network and prints the address other computers
   use. Updates keep that choice (they used to switch a no-Docker LAN install back to local only).
+- **Package updates:** `spomky-labs/cbor-php` 3.5.2 (used for passkeys), and `minimatch` and
+  `editorconfig` (used only for tests), fix published security warnings.
 
 ### Added
 - The Docker installers make a backup inside the data volume before they replace the container, and
@@ -63,6 +65,8 @@ These come from the code audit in `docs/audit/` (roadmap items P0-1 to P0-7).
   tools turned off in the desktop app.
 
 ### Fixed
+- Tests on Windows: `.env.example` and `.env.docker` keep Unix line endings on every computer, and the
+  sign-up default test accepts Windows line endings in copies cloned earlier.
 - Model downloads no longer show raw technical errors (for example "fopen ... Connection
   refused"); they show what went wrong and what to do, and the detail goes to the log.
 

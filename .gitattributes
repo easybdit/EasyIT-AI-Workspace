@@ -2,3 +2,6 @@
 *.sh text eol=lf
 docker/* text eol=lf
 artisan text eol=lf
+# The installers, the desktop build and the tests read these line by line.
+.env.example text eol=lf
+.env.docker text eol=lf

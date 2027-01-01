@@ -88,7 +88,7 @@ class SafetyFixesTest extends TestCase
     {
         // The shipped defaults (a developer's own .env may differ, so read the files themselves).
         $this->assertStringContainsString("env('EASYIT_ALLOW_REGISTRATION', false)", file_get_contents(config_path('workspace.php')));
-        $this->assertMatchesRegularExpression('/^EASYIT_ALLOW_REGISTRATION=false$/m', file_get_contents(base_path('.env.example')));
+        $this->assertMatchesRegularExpression('/^EASYIT_ALLOW_REGISTRATION=false\r?$/m', file_get_contents(base_path('.env.example')));
         $this->assertTrue(Team::DEFAULT_SETTINGS['signup']['require_approval']);
 
         config(['workspace.allow_registration' => false]);
