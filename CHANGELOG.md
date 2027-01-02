@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- A website in English and Bangla, in the `site` folder, published with GitHub Pages: overview, a
+  comparison with Open WebUI, and guides for Laravel developers and for Ollama without Docker.
+- README: screenshots, common questions and a Bangla introduction. The developer steps now include
+  `composer install`.
+
 ### Security
 - **Desktop app: each computer has its own encryption key.** Saved API keys, MCP headers and two-step
   sign-in secrets were encrypted with a key inside the installer, the same for everyone and new in

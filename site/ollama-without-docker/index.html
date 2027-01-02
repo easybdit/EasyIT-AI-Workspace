@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ollama chat app without Docker for Windows, Mac and Linux</title>
+<meta name="description" content="Chat with Ollama models without Docker. Install a free desktop app on Windows, macOS or Linux, pick a model that fits your computer, and keep chats on your own PC.">
+<link rel="canonical" href="https://easybdit.github.io/EasyIT-AI-Workspace/ollama-without-docker/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EasyIT AI Workspace">
+<meta property="og:title" content="Ollama chat app without Docker for Windows, Mac and Linux">
+<meta property="og:description" content="Chat with Ollama models without Docker. Install a free desktop app on Windows, macOS or Linux, pick a model that fits your computer, and keep chats on your own PC.">
+<meta property="og:url" content="https://easybdit.github.io/EasyIT-AI-Workspace/ollama-without-docker/">
+<meta property="og:image" content="https://easybdit.github.io/EasyIT-AI-Workspace/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Do I need administrator rights or a terminal?", "acceptedAnswer": {"@type": "Answer", "text": "The desktop app is a normal installer. You only need a terminal for the one-line install command."}}, {"@type": "Question", "name": "Which model should I start with?", "acceptedAnswer": {"@type": "Answer", "text": "On 4 to 8 GB of memory without a graphics card, use gemma3:1b or llama3.2:1b. With more memory, try gemma3:4b."}}, {"@type": "Question", "name": "Why does Windows say it protected my PC?", "acceptedAnswer": {"@type": "Answer", "text": "The installer is not code-signed yet. Click More info, then Run anyway."}}, {"@type": "Question", "name": "Can other people in my office use it?", "acceptedAnswer": {"@type": "Answer", "text": "The desktop app is for one person. For a team, use the install command, with or without Docker."}}]}]</script>
+</head>
+<body>
+<header><nav><a class="brand" href="../"><img src="../img/icon.png" alt="" width="28" height="28">EasyIT AI Workspace</a>
+<span><a href="https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest">Download</a><a href="https://github.com/easybdit/EasyIT-AI-Workspace">Source code</a><a href="../bn/" lang="bn">বাংলা</a></span></nav></header>
+<main>
+<h1>Chat with Ollama models without Docker</h1>
+<p class="lead">EasyIT AI Workspace gives Ollama a friendly chat window. You do not need Docker, Python or Node.</p>
+<h2>1. Install Ollama</h2>
+<p>Download it from <a href="https://ollama.com/download">ollama.com</a> and open it. Ollama runs the AI models on your computer.</p>
+<h2>2. Install the desktop app</h2>
+<p>From the <a href="https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest">latest release</a>, take the file for your system:</p>
+<ul><li><b>Windows:</b> the file ending in <code>-setup.exe</code></li><li><b>Mac (Apple Silicon):</b> the <code>.dmg</code> file</li><li><b>Linux:</b> the <code>.AppImage</code> or <code>.deb</code> file</li></ul>
+<h2>3. Pick a model</h2>
+<p>Open the app, create your account, and go to Admin &gt; Ollama. The model list marks what fits your computer. Press Install and start chatting.</p>
+<img class="shot" src="../img/chat.png" alt="Ollama chat app on the desktop with a local Gemma 3 model" width="1920" height="1200">
+<h2>Install without Docker for a small team</h2>
+<p>This command sets up the web version. If Docker is missing, it offers to install without it.</p>
+<h3>Windows (PowerShell)</h3>
+<pre><code>irm https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.ps1 | iex</code></pre>
+<h3>macOS and Linux (Terminal)</h3>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/easybdit/EasyIT-AI-Workspace/main/install.sh | bash</code></pre>
+<h2>Questions</h2>
+<h3>Do I need administrator rights or a terminal?</h3>
+<p>The desktop app is a normal installer. You only need a terminal for the one-line install command.</p>
+<h3>Which model should I start with?</h3>
+<p>On 4 to 8 GB of memory without a graphics card, use gemma3:1b or llama3.2:1b. With more memory, try gemma3:4b.</p>
+<h3>Why does Windows say it protected my PC?</h3>
+<p>The installer is not code-signed yet. Click More info, then Run anyway.</p>
+<h3>Can other people in my office use it?</h3>
+<p>The desktop app is for one person. For a team, use the install command, with or without Docker.</p>
+
+</main>
+<footer><p>More: <a href="../">EasyIT AI Workspace</a> · <a href="../open-webui-alternative/">Open WebUI alternative</a> · <a href="../laravel-ollama-chat/">Laravel + Ollama chat app</a> · <a href="../ollama-without-docker/">Ollama chat without Docker</a> · <a href="../bn/" lang="bn">বাংলা</a></p>
+<p>MIT licence. By <a href="https://easyiterp.com">EasyIT</a>, Chattogram, Bangladesh.</p></footer>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# EasyIT AI Workspace
+
+> Free, open-source (MIT) AI chat app that teams, schools and businesses run on their own computer or server. It works with local models through Ollama and with OpenAI, Claude, Gemini, DeepSeek and Groq through your own API keys. Interface in English and Bangla. Windows, macOS and Linux, with or without Docker.
+
+Built with Laravel 13, Inertia and Vue 3 by EasyIT, Chattogram, Bangladesh. It can carry your own name, logo and colour for any number of users.
+
+## Pages
+- [Overview](https://easybdit.github.io/EasyIT-AI-Workspace/): features, install commands, common questions
+- [Bangla overview](https://easybdit.github.io/EasyIT-AI-Workspace/bn/): the same in Bangla
+- [Compared with Open WebUI](https://easybdit.github.io/EasyIT-AI-Workspace/open-webui-alternative/): licence, branding and when to choose which
+- [Laravel and Ollama chat app](https://easybdit.github.io/EasyIT-AI-Workspace/laravel-ollama-chat/): for developers
+- [Ollama chat without Docker](https://easybdit.github.io/EasyIT-AI-Workspace/ollama-without-docker/): desktop app steps
+
+## Source and downloads
+- [GitHub repository](https://github.com/easybdit/EasyIT-AI-Workspace): README, source code, changelog
+- [Latest release](https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest): desktop installers and app bundle
+- [laraveleasyai](https://packagist.org/packages/easybdit/laraveleasyai): the Laravel AI package it is built on

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laravel Ollama chat app: open source, Vue 3 and Inertia</title>
+<meta name="description" content="A complete open-source Laravel 13 AI chat app with Ollama, OpenAI, Claude and Gemini. Streaming, RAG over files, MCP tools, teams and an OpenAI-compatible API.">
+<link rel="canonical" href="https://easybdit.github.io/EasyIT-AI-Workspace/laravel-ollama-chat/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EasyIT AI Workspace">
+<meta property="og:title" content="Laravel Ollama chat app: open source, Vue 3 and Inertia">
+<meta property="og:description" content="A complete open-source Laravel 13 AI chat app with Ollama, OpenAI, Claude and Gemini. Streaming, RAG over files, MCP tools, teams and an OpenAI-compatible API.">
+<meta property="og:url" content="https://easybdit.github.io/EasyIT-AI-Workspace/laravel-ollama-chat/">
+<meta property="og:image" content="https://easybdit.github.io/EasyIT-AI-Workspace/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Which versions does it need?", "acceptedAnswer": {"@type": "Answer", "text": "PHP 8.3 or newer, Laravel 13, Vue 3 and Node 22 to build the screens."}}, {"@type": "Question", "name": "Which database does it use?", "acceptedAnswer": {"@type": "Answer", "text": "SQLite by default, so there is nothing to set up. MySQL works too, and a Docker Compose file for it is included."}}, {"@type": "Question", "name": "Can I add AI chat to my existing Laravel app instead?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Use the package it is built on, easybdit/laraveleasyai."}}, {"@type": "Question", "name": "Can I sell a product based on it?", "acceptedAnswer": {"@type": "Answer", "text": "The MIT licence allows that. The EasyIT name and logo are not part of the licence, so use your own."}}]}]</script>
+</head>
+<body>
+<header><nav><a class="brand" href="../"><img src="../img/icon.png" alt="" width="28" height="28">EasyIT AI Workspace</a>
+<span><a href="https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest">Download</a><a href="https://github.com/easybdit/EasyIT-AI-Workspace">Source code</a><a href="../bn/" lang="bn">বাংলা</a></span></nav></header>
+<main>
+<h1>A complete Laravel chat app for Ollama</h1>
+<p class="lead">EasyIT AI Workspace is an open-source AI chat app built with Laravel 13, Inertia and Vue 3. Run it as it is, or use it as the start of your own product.</p>
+<p class="cta"><a class="btn" href="https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest">Get the latest release</a> <a href="https://github.com/easybdit/EasyIT-AI-Workspace">View the source on GitHub</a></p>
+<img class="shot" src="../img/chat.png" alt="Laravel AI chat app answering with a local Ollama model" width="1920" height="1200">
+<h2>What is already built</h2>
+<ul>
+<li>Streaming replies from Ollama, OpenAI, Anthropic, Gemini, DeepSeek, Groq, Together and any OpenAI-compatible server.</li>
+<li>RAG over PDF, Office, text, CSV and HTML files, with the source of each answer.</li>
+<li>Tool calling and MCP servers, with approval before a tool changes something.</li>
+<li>Teams, roles, groups, usage records, spend limits and an audit log.</li>
+<li>An OpenAI-compatible API at <code>/api/v1/chat/completions</code>.</li>
+<li>Tests that run on Linux, Windows and macOS.</li>
+</ul>
+<h2>Run it from source</h2>
+<pre><code>git clone https://github.com/easybdit/EasyIT-AI-Workspace.git
+cd EasyIT-AI-Workspace
+composer install
+composer run setup
+composer run start</code></pre>
+<p>Then open <code>http://127.0.0.1:8000</code>. For local models, install <a href="https://ollama.com/download">Ollama</a>; the app finds it.</p>
+<h2>Questions</h2>
+<h3>Which versions does it need?</h3>
+<p>PHP 8.3 or newer, Laravel 13, Vue 3 and Node 22 to build the screens.</p>
+<h3>Which database does it use?</h3>
+<p>SQLite by default, so there is nothing to set up. MySQL works too, and a Docker Compose file for it is included.</p>
+<h3>Can I add AI chat to my existing Laravel app instead?</h3>
+<p>Yes. Use the package it is built on, <a href="https://packagist.org/packages/easybdit/laraveleasyai">easybdit/laraveleasyai</a>.</p>
+<h3>Can I sell a product based on it?</h3>
+<p>The MIT licence allows that. The EasyIT name and logo are not part of the licence, so use your own.</p>
+
+</main>
+<footer><p>More: <a href="../">EasyIT AI Workspace</a> · <a href="../open-webui-alternative/">Open WebUI alternative</a> · <a href="../laravel-ollama-chat/">Laravel + Ollama chat app</a> · <a href="../ollama-without-docker/">Ollama chat without Docker</a> · <a href="../bn/" lang="bn">বাংলা</a></p>
+<p>MIT licence. By <a href="https://easyiterp.com">EasyIT</a>, Chattogram, Bangladesh.</p></footer>
+</body>
+</html>

@@ -101,6 +101,7 @@ return [
         'nativephp',
         'deploy',
         'scripts',
+        'site',
         'storage/app/backups',
         'storage/app/*.sqlite',
         'storage/app/.app_key',

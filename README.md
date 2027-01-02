@@ -1,8 +1,17 @@
-# EasyIT AI Workspace
+# EasyIT AI Workspace: self-hosted AI chat for teams
 
-A self-hosted AI chat app for teams, schools and businesses. Use free local models with
-[Ollama](https://ollama.com) or cloud models with your own API keys, put your own name and
-logo on it, and run it the same way on Windows, macOS and Linux.
+[![Latest release](https://img.shields.io/github/v/release/easybdit/EasyIT-AI-Workspace)](https://github.com/easybdit/EasyIT-AI-Workspace/releases/latest)
+[![Tests](https://github.com/easybdit/EasyIT-AI-Workspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/easybdit/EasyIT-AI-Workspace/actions/workflows/ci.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+
+A free, open-source AI chat app for teams, schools and businesses. Use free local models with
+[Ollama](https://ollama.com), or OpenAI (ChatGPT models), Claude, Gemini, DeepSeek and Groq with
+your own API keys. Put your own name and logo on it, and run it the same way on Windows, macOS and
+Linux, with or without Docker.
+
+**[Website](https://easybdit.github.io/EasyIT-AI-Workspace/)** · **[বাংলা](https://easybdit.github.io/EasyIT-AI-Workspace/bn/)** · [Compared with Open WebUI](https://easybdit.github.io/EasyIT-AI-Workspace/open-webui-alternative/)
+
+![EasyIT AI Workspace chat screen: a lesson plan written by a local Ollama model](site/img/chat.png)
 
 Built with Laravel 13, Inertia and Vue 3 on top of
 [easybdit/laraveleasyai](https://packagist.org/packages/easybdit/laraveleasyai).
@@ -14,7 +23,7 @@ MIT licensed. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 **Contents:** [Install](#install) · [Desktop app](#desktop-app-windows-macos-linux) · [First run](#first-run) · [Connect AI models](#connect-ai-models) ·
 [Update, stop, uninstall](#update-stop-and-uninstall) · [Backups](#backups) ·
 [Troubleshooting](#troubleshooting) · [Bangla quick start](#bangla-quick-start) ·
-[Features](#features) · [Developers](#for-developers)
+[Features](#features) · [Questions](#common-questions) · [Developers](#for-developers)
 
 ## Install
 
@@ -245,6 +254,12 @@ keys, passwords or `APP_KEY`.
 
 ## Bangla quick start
 
+**বাংলায়:** EasyIT AI Workspace একটি ফ্রি, ওপেন সোর্স AI চ্যাট সফটওয়্যার। নিজের কম্পিউটারে Ollama দিয়ে,
+অথবা নিজের API key দিয়ে ChatGPT, Claude ও Gemini মডেল চালানো যায়। স্কুল, অফিস ও ব্যবসার জন্য নিজের নাম ও
+লোগো দেওয়া যায়। বিস্তারিত: [বাংলা পাতা](https://easybdit.github.io/EasyIT-AI-Workspace/bn/)।
+
+![বাংলায় AI চ্যাট: সালোকসংশ্লেষণের ব্যাখ্যা](site/img/chat-bangla.png)
+
 1. Windows e PowerShell khulun, macOS ba Linux e Terminal khulun.
 2. Upore deya install command ta paste kore Enter chapun.
 3. Docker na thakle installer jiggesh korbe "Install without Docker?". Enter chaplei hobe.
@@ -264,7 +279,7 @@ Update korte install command ta abar chalan. Apnar chat ar file thik thakbe.
 - **Ollama manager:** model library with "fits this PC" badges, one-click install and uninstall, download progress, GPU check, memory settings.
 - **Teams:** owner, admin, member and viewer roles, groups, invite links, sign-up approval, model access per role or group.
 - **Spend limits** per team and per person, a usage meter for each person, and an automatic switch to a cheaper or local model.
-- **White-label:** name, logo, colour, sign-in text and footer from a settings page.
+- **White-label:** name, logo, colour, sign-in text and footer from a settings page, for any number of users.
 - **Bangla and English**, voice input and read-aloud (Chrome and Edge), text size and high contrast.
 - **Search everything** with Ctrl+K.
 - **Export answers** as Word or PDF, or share them to WhatsApp.
@@ -295,6 +310,23 @@ curl https://your-server/api/v1/chat/completions \
 
 Model ids are `<provider id>:<model>`; `GET /api/v1/models` lists the ones you may use.
 
+## Common questions
+
+**Is it free?** Yes, under the MIT licence. Local models with Ollama cost nothing to use. A cloud
+provider such as OpenAI bills your own key.
+
+**Does my data leave my computer?** With an Ollama model on your own computer, chats and files stay
+there. With a cloud model, the messages you send go to that provider.
+
+**Is it an alternative to Open WebUI or LibreChat?** Yes, for the same job: a chat app you host
+yourself. It is newer and smaller, written in PHP (Laravel) and Vue, and its MIT licence lets you
+use your own branding for any number of users. See the [comparison](https://easybdit.github.io/EasyIT-AI-Workspace/open-webui-alternative/).
+
+**Do I need a graphics card?** No. Small models such as `gemma3:1b` run on 4 to 8 GB of memory.
+
+**I only want AI chat inside my own Laravel app.** Use the package this app is built on,
+[easybdit/laraveleasyai](https://packagist.org/packages/easybdit/laraveleasyai).
+
 ## For developers
 
 Needs PHP 8.3+, Composer, Node 22 and Git. [Laravel Herd](https://herd.laravel.com) gives you
@@ -303,6 +335,7 @@ PHP and Composer on Windows and macOS.
 ```bash
 git clone https://github.com/easybdit/EasyIT-AI-Workspace.git
 cd EasyIT-AI-Workspace
+composer install
 composer run setup   # .env, SQLite database, migrations, frontend build
 composer run start   # http://127.0.0.1:8000 plus a queue worker
 php artisan test && npx vitest run

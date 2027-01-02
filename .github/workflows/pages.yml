@@ -1,0 +1,40 @@
+# Publishes the site folder to https://easybdit.github.io/EasyIT-AI-Workspace/
+# Needs Settings > Pages > Source: GitHub Actions.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      # Tells Bing and other IndexNow search engines about the pages. The key is public by design.
+      - name: Tell search engines
+        continue-on-error: true
+        run: |
+          base=https://easybdit.github.io/EasyIT-AI-Workspace/
+          urls=$(grep -o '<loc>[^<]*' site/sitemap.xml | sed 's/<loc>//' | jq -R . | jq -s .)
+          jq -n --arg b "$base" --argjson u "$urls" '{host:"easybdit.github.io",key:"452afe27e81f04a743c223eccf8059a3",keyLocation:($b+"452afe27e81f04a743c223eccf8059a3.txt"),urlList:$u}' \
+            | curl -sS --fail-with-body -X POST -H 'Content-Type: application/json' -d @- https://api.indexnow.org/indexnow

@@ -14,7 +14,7 @@ rm -rf "$OUT/$NAME" "$OUT/$NAME-app.tar.gz" "$OUT/$NAME-app.zip"
 mkdir -p "$OUT/$NAME"
 
 tar -cf - \
-  --exclude=./.git --exclude=./.github --exclude=./node_modules --exclude=./tests \
+  --exclude=./.git --exclude=./.github --exclude=./node_modules --exclude=./tests --exclude=./site \
   --exclude=./dist --exclude="./$OUT" --exclude=./.env --exclude=./public/hot --exclude=./public/storage \
   --exclude='./database/*.sqlite' --exclude='./storage/logs/*.log' --exclude=./storage/app/backups \
   --exclude=./storage/app/.app_key --exclude=./storage/app/database.sqlite \

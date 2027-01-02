@@ -10,3 +10,4 @@ storage/framework/views/*
 database/*.sqlite
 .env
 tests
+site

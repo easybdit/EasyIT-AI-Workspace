@@ -5,7 +5,15 @@
     "description": "EasyIT AI Workspace: self-hosted, white-label AI chat for teams. Laravel + Vue, works with Ollama, OpenAI, Claude, Gemini and more.",
     "keywords": [
         "laravel",
-        "framework"
+        "ollama",
+        "ai-chat",
+        "chatgpt",
+        "claude",
+        "gemini",
+        "self-hosted",
+        "rag",
+        "mcp",
+        "white-label"
     ],
     "license": "MIT",
     "require": {
